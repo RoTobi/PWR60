@@ -1,0 +1,418 @@
+<!DOCTYPE html>
+<html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Risiko – gegen den Computer</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;font-family:system-ui,"Segoe UI",Arial,sans-serif;background:#10263d;color:#1e1e1e}
+#app{display:flex;gap:12px;padding:10px;flex-wrap:wrap;justify-content:center;align-items:flex-start}
+#mapWrap{width:min(98vw,1000px);background:#2b6a9e;border-radius:12px;overflow:hidden}
+#map{width:100%;height:auto;display:block;user-select:none}
+#side{width:min(98vw,370px);background:#f4f1e8;border-radius:12px;padding:10px;display:flex;flex-direction:column;gap:8px;font-size:14px}
+.row{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.pl{display:flex;align-items:center;gap:6px;padding:4px 7px;border-radius:8px;border:2px solid transparent;background:#fff}
+.pl.cur{border-color:#e9a400;background:#fff6d6}.pl.out{opacity:.4;text-decoration:line-through}
+.dot{width:14px;height:14px;border-radius:50%;flex-shrink:0;border:1px solid #0006}
+.pl small{color:#555}.pl .r{margin-left:auto;text-align:right;font-size:12px}
+#status{background:#fff;border-radius:8px;padding:7px;font-weight:600;min-height:36px}
+#diceBox{display:flex;gap:4px;align-items:center;min-height:34px;flex-wrap:wrap}
+.die{width:30px;height:30px;border-radius:6px;display:flex;align-items:center;justify-content:center;font-weight:bold;font-size:17px;border:2px solid #333}
+.die.a{background:#d62828;color:#fff}.die.d{background:#fff}
+#ctl{display:grid;grid-template-columns:1fr 1fr;gap:5px}
+#ctl .full{grid-column:1/-1}
+button{font:inherit;padding:7px 9px;border-radius:8px;border:1px solid #6b5f45;background:#fff;cursor:pointer}
+button:hover:not(:disabled){background:#ffe9a8}button:disabled{opacity:.42;cursor:not-allowed}
+button.pri{background:#2a7f62;color:#fff;border-color:#1c5a45}button.pri:hover:not(:disabled){background:#23694f}
+button.on{background:#ffd56b}
+button:focus-visible{outline:3px solid #e9a400;outline-offset:1px}
+.box{background:#fff;border-radius:8px;padding:6px;font-size:12.5px}
+#log{font-size:12px;height:190px;overflow:auto;background:#fff;border-radius:8px;padding:6px}
+#log div{border-bottom:1px solid #eee;padding:2px 0}
+#modal{position:fixed;inset:0;background:#0009;display:flex;align-items:center;justify-content:center;z-index:50}
+#modal[hidden]{display:none}
+#mbox{background:#fff;border-radius:12px;padding:16px;max-width:560px;width:94vw;max-height:92vh;overflow:auto}
+#mbtns{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}#merr{color:#b00020;font-weight:600;margin-top:6px}
+.cardl label{display:block;padding:3px 0}
+input[type=range]{width:100%}
+select{font:inherit;padding:3px}
+svg .terr{cursor:pointer}
+svg .pulse{animation:pulse .9s infinite alternate}
+@keyframes pulse{from{stroke-opacity:.45}to{stroke-opacity:1}}
+</style></head>
+<body>
+<div id="app">
+ <div id="mapWrap"><svg id="map" viewBox="0 0 1000 560" role="img" aria-label="Weltkarte"></svg></div>
+ <div id="side">
+  <div class="row"><b style="font-size:17px">🌍 Risiko</b>
+   <span style="margin-left:auto">Tempo: <select id="speed"><option value="15">Turbo</option><option value="220" selected>Schnell</option><option value="650">Normal</option></select></span>
+   <button type="button" id="newBtn">Neu</button></div>
+  <div id="players"></div>
+  <div id="status" aria-live="polite"></div>
+  <div id="diceBox"></div>
+  <div id="ctl"></div>
+  <div class="box" id="mission"></div>
+  <div class="box" id="cards"></div>
+  <div class="box" id="conts"></div>
+  <div id="log"></div>
+ </div>
+</div>
+<div id="modal" hidden><div id="mbox" role="dialog" aria-modal="true"><div id="mbody"></div><div id="mbtns"></div></div></div>
+<script>
+'use strict';
+const HAS_DOM=typeof document!=='undefined';
+// ====================== Karte ======================
+const CONT={
+ na:{n:'Nordamerika',b:5,c:'#e3c770'},sa:{n:'Südamerika',b:2,c:'#e08f5c'},eu:{n:'Europa',b:5,c:'#7f9fd6'},
+ af:{n:'Afrika',b:3,c:'#c79a5a'},as:{n:'Asien',b:7,c:'#7fbf7f'},au:{n:'Australien',b:2,c:'#c08ad0'}};
+const CK=Object.keys(CONT);
+const TER=[
+ ['Alaska','na',62,92],['Nordwest-Territorium','na',150,80],['Grönland','na',330,50],['Alberta','na',140,148],['Ontario','na',212,152],['Quebec','na',282,145],
+ ['Weststaaten','na',150,218],['Oststaaten','na',228,228],['Mittelamerika','na',180,298],
+ ['Venezuela','sa',248,348],['Peru','sa',245,428],['Brasilien','sa',322,408],['Argentinien','sa',268,505],
+ ['Island','eu',418,108],['Skandinavien','eu',500,88],['Großbritannien','eu',418,178],['Nordeuropa','eu',498,172],['Ukraine','eu',592,138],
+ ['Westeuropa','eu',430,252],['Südeuropa','eu',510,238],
+ ['Nordafrika','af',462,338],['Ägypten','af',548,318],['Ostafrika','af',592,398],['Kongo','af',520,420],['Südafrika','af',540,505],['Madagaskar','af',632,498],
+ ['Ural','as',682,118],['Sibirien','as',750,76],['Jakutien','as',835,58],['Kamtschatka','as',925,78],['Irkutsk','as',812,135],['Mongolei','as',838,200],
+ ['Japan','as',938,192],['Afghanistan','as',668,205],['China','as',768,250],['Naher Osten','as',615,285],['Indien','as',702,312],['Siam','as',790,332],
+ ['Indonesien','au',800,420],['Neuguinea','au',905,408],['West-Australien','au',822,502],['Ost-Australien','au',915,492]];
+const N=TER.length,TI={};TER.forEach((t,i)=>TI[t[0]]=i);
+const EDGE_TXT=`Alaska|Nordwest-Territorium,Alaska|Alberta,Alaska|Kamtschatka,Nordwest-Territorium|Alberta,Nordwest-Territorium|Ontario,Nordwest-Territorium|Grönland,
+Grönland|Ontario,Grönland|Quebec,Grönland|Island,Alberta|Ontario,Alberta|Weststaaten,Ontario|Weststaaten,Ontario|Oststaaten,Ontario|Quebec,Quebec|Oststaaten,
+Weststaaten|Oststaaten,Weststaaten|Mittelamerika,Oststaaten|Mittelamerika,Mittelamerika|Venezuela,Venezuela|Peru,Venezuela|Brasilien,Peru|Brasilien,Peru|Argentinien,
+Brasilien|Argentinien,Brasilien|Nordafrika,Island|Großbritannien,Island|Skandinavien,Skandinavien|Großbritannien,Skandinavien|Nordeuropa,Skandinavien|Ukraine,
+Großbritannien|Nordeuropa,Großbritannien|Westeuropa,Nordeuropa|Ukraine,Nordeuropa|Südeuropa,Nordeuropa|Westeuropa,Ukraine|Südeuropa,Ukraine|Ural,Ukraine|Afghanistan,
+Ukraine|Naher Osten,Westeuropa|Südeuropa,Westeuropa|Nordafrika,Südeuropa|Naher Osten,Südeuropa|Ägypten,Südeuropa|Nordafrika,Nordafrika|Ägypten,Nordafrika|Ostafrika,
+Nordafrika|Kongo,Ägypten|Naher Osten,Ägypten|Ostafrika,Ostafrika|Naher Osten,Ostafrika|Kongo,Ostafrika|Südafrika,Ostafrika|Madagaskar,Kongo|Südafrika,
+Südafrika|Madagaskar,Ural|Sibirien,Ural|China,Ural|Afghanistan,Sibirien|Jakutien,Sibirien|Irkutsk,Sibirien|Mongolei,Sibirien|China,Jakutien|Kamtschatka,
+Jakutien|Irkutsk,Kamtschatka|Irkutsk,Kamtschatka|Mongolei,Kamtschatka|Japan,Irkutsk|Mongolei,Mongolei|Japan,Mongolei|China,Afghanistan|China,Afghanistan|Indien,
+Afghanistan|Naher Osten,China|Siam,China|Indien,Naher Osten|Indien,Indien|Siam,Siam|Indonesien,Indonesien|Neuguinea,Indonesien|West-Australien,
+Neuguinea|Ost-Australien,Neuguinea|West-Australien,West-Australien|Ost-Australien`;
+const EDGES=EDGE_TXT.split(',').map(s=>s.trim().split('|').map(n=>{if(!(n in TI))throw new Error('Unbekanntes Gebiet '+n);return TI[n]}));
+const ADJ=Array.from({length:N},()=>[]);EDGES.forEach(([a,b])=>{ADJ[a].push(b);ADJ[b].push(a)});
+const isAdj=(a,b)=>ADJ[a].includes(b);
+const CT={};CK.forEach(k=>CT[k]=TER.map((t,i)=>t[1]===k?i:-1).filter(i=>i>=0));
+const CBORDER={};CK.forEach(k=>CBORDER[k]=CT[k].filter(i=>ADJ[i].some(j=>TER[j][1]!==k)).length);
+
+// Voronoi-Zellen, auf Kreise begrenzt; nicht benachbarte Gebiete bekommen einen Wasserkanal
+const R=60;
+function clip(poly,nx,ny,c){const out=[];for(let i=0;i<poly.length;i++){const P=poly[i],Q=poly[(i+1)%poly.length];
+ const dp=P[0]*nx+P[1]*ny-c,dq=Q[0]*nx+Q[1]*ny-c;if(dp<=0)out.push(P);
+ if((dp<0&&dq>0)||(dp>0&&dq<0)){const t=dp/(dp-dq);out.push([P[0]+t*(Q[0]-P[0]),P[1]+t*(Q[1]-P[1])])}}return out}
+const CELL=TER.map((t,i)=>{let poly=[];for(let k=0;k<36;k++){const a=k/36*Math.PI*2;poly.push([t[2]+R*Math.cos(a),t[3]+R*Math.sin(a)])}
+ TER.forEach((u,j)=>{if(j===i)return;const dx=u[2]-t[2],dy=u[3]-t[3],d=Math.hypot(dx,dy);if(d>2*R+20)return;
+  const nx=dx/d,ny=dy/d,gap=isAdj(i,j)?1.2:7;poly=clip(poly,nx,ny,(t[2]*nx+t[3]*ny)+d/2-gap)});
+ poly=poly.map(([x,y])=>[Math.max(4,Math.min(996,x)),Math.max(4,Math.min(556,y))]);return poly});
+function touches(i,j){const t=TER[i],u=TER[j],dx=u[2]-t[2],dy=u[3]-t[3],d=Math.hypot(dx,dy),nx=dx/d,ny=dy/d,c=t[2]*nx+t[3]*ny+d/2;
+ return CELL[i].filter(([x,y])=>Math.abs(x*nx+y*ny-c)<1.6).length>=2}
+const SEA=EDGES.filter(([a,b])=>!touches(a,b)||!touches(b,a));
+
+// ====================== Konstanten ======================
+const COLORS=['#d62828','#1d4ed8','#2a9d3a','#f2c200','#8e44ad','#222222'];
+const CNAME=['Rot','Blau','Grün','Gelb','Violett','Schwarz'];
+const PNAMES=['Du','Anna','Bernd','Clara','Dieter','Emma'];
+const START={3:35,4:30,5:25,6:20};
+const CTYPE=['inf','cav','art'],CICON={inf:'🪖',cav:'🐎',art:'💣',joker:'🃏'},CTN={inf:'Infanterie',cav:'Kavallerie',art:'Artillerie',joker:'Joker'};
+let SPEED=220,MAXTURN=Infinity;
+const num=x=>Number.isFinite(x)?x:0;
+const rnd=n=>Math.floor(Math.random()*n);
+const shuffle=a=>{for(let i=a.length-1;i>0;i--){const j=rnd(i+1);[a[i],a[j]]=[a[j],a[i]]}return a};
+const sleep=ms=>ms>0?new Promise(r=>setTimeout(r,ms)):Promise.resolve();
+const argmax=(arr,f)=>{let b=null,bs=-Infinity;for(const x of arr){const s=f(x);if(s>bs){bs=s;b=x}}return b};
+const tradeValue=k=>k<6?[4,6,8,10,12,15][k]:15+5*(k-5);
+
+// ====================== Würfel-Wahrscheinlichkeiten ======================
+const OUT={};
+(function(){for(let a=1;a<=3;a++)for(let d=1;d<=2;d++){const m=new Map();let tot=0;
+ const rec=(arr,n,cb)=>{if(!n)return cb(arr);for(let v=1;v<=6;v++)rec([...arr,v],n-1,cb)};
+ rec([],a+d,ds=>{const A=ds.slice(0,a).sort((x,y)=>y-x),D=ds.slice(a).sort((x,y)=>y-x);let al=0,dl=0;
+  for(let k=0;k<Math.min(a,d);k++){if(A[k]>D[k])dl++;else al++}const key=al+','+dl;m.set(key,(m.get(key)||0)+1);tot++});
+ OUT[a+''+d]=[...m].map(([k,c])=>{const[al,dl]=k.split(',').map(Number);return[al,dl,c/tot]})}})();
+const WP=new Map();
+function winProb(a,d){a=Math.max(0,Math.round(num(a)));d=Math.max(0,Math.round(num(d)));
+ if(d<=0)return 1;if(a<=0)return 0;
+ if(a>100||d>100){const s=100/Math.max(a,d);a=Math.max(1,Math.round(a*s));d=Math.max(1,Math.round(d*s))}
+ const key=a*1000+d;if(WP.has(key))return WP.get(key);
+ let p=0;for(const[al,dl,pr]of OUT[Math.min(3,a)+''+Math.min(2,d)])p+=pr*winProb(a-al,d-dl);
+ WP.set(key,p);return p}
+
+// ====================== Zustand ======================
+let g=null;
+function newGame(nBots,missions,allBots=false){
+ const n=nBots+1,players=[];
+ for(let i=0;i<n;i++)players.push({id:i,name:PNAMES[i]+(i>0||allBots?' (PC)':''),color:COLORS[i],ci:i,bot:i>0||allBots,cards:[],out:false,mission:null,left:START[n]});
+ const deck=shuffle([...TER.map((_,i)=>({t:i,type:CTYPE[i%3]})),{t:-1,type:'joker'},{t:-1,type:'joker'}]);
+ g={players,owner:Array(N).fill(-1),arm:Array(N).fill(0),deck,discard:[],trades:0,cur:0,turn:0,phase:'setup',
+  winner:-1,missions,killedBy:{},sel:-1,tgt:-1,pool:0,amount:1,dice:null,hl:[],conquered:false,autoSetup:false,fortified:false};
+ const order=shuffle([...Array(N).keys()]);order.forEach((t,k)=>{const p=players[k%n];g.owner[t]=p.id;g.arm[t]=1;p.left--});
+ if(missions){const ML=shuffle(missionList());players.forEach(p=>{p.mission=ML.pop();fixMission(p)})}
+ return g}
+const terrs=pid=>g.owner.reduce((a,o,i)=>(o===pid&&a.push(i),a),[]);
+const armies=pid=>g.owner.reduce((a,o,i)=>a+(o===pid?g.arm[i]:0),0);
+const ownsCont=(pid,k)=>CT[k].every(i=>g.owner[i]===pid);
+const alive=()=>g.players.filter(p=>!p.out);
+const nm=p=>`<b style="color:${p.color==='#f2c200'?'#b08d00':p.color}">${p.name}</b>`;
+function reinforcement(pid){return Math.max(3,Math.floor(terrs(pid).length/3))+CK.reduce((a,k)=>a+(ownsCont(pid,k)?CONT[k].b:0),0)}
+const strength=p=>terrs(p.id).length*2+armies(p.id)+CK.reduce((a,k)=>a+(ownsCont(p.id,k)?CONT[k].b*3:0),0);
+function leader(){return argmax(alive(),strength)}
+
+// ====================== Missionen ======================
+function missionList(){return[
+ {k:'cont',c:['na','af']},{k:'cont',c:['na','au']},{k:'cont',c:['as','sa']},{k:'cont',c:['as','af']},
+ {k:'cont',c:['eu','sa'],any:true},{k:'cont',c:['eu','au'],any:true},{k:'terr',n:18,min:2},{k:'terr',n:24,min:1},
+ ...COLORS.map((_,ci)=>({k:'kill',ci}))]}
+function fixMission(p){const m=p.mission;if(m&&m.k==='kill'){const t=g.players.find(q=>q.ci===m.ci);
+ if(!t||t===p)p.mission={k:'terr',n:24,min:1,conv:true}}}
+function missionText(m){if(!m)return'Weltherrschaft: Erobere alle 42 Gebiete.';
+ if(m.k==='cont')return`Erobere ${m.c.map(k=>CONT[k].n).join(' und ')}${m.any?' sowie einen dritten Kontinent deiner Wahl':''}.`;
+ if(m.k==='terr')return`Besetze ${m.n} Gebiete${m.min>1?` mit je mindestens ${m.min} Armeen`:''}.${m.conv?' (umgewandelte Mission)':''}`;
+ return`Vernichte alle Armeen von ${CNAME[m.ci]}.`}
+function missionDone(p){const m=p.mission;if(!m)return false;
+ if(m.k==='cont'){if(!m.c.every(k=>ownsCont(p.id,k)))return false;return!m.any||CK.some(k=>!m.c.includes(k)&&ownsCont(p.id,k))}
+ if(m.k==='terr')return terrs(p.id).filter(i=>g.arm[i]>=m.min).length>=m.n;
+ const t=g.players.find(q=>q.ci===m.ci);return!!t&&t.out&&g.killedBy[t.id]===p.id}
+function checkWin(p){if(g.winner>=0)return true;
+ if(alive().length===1){g.winner=alive()[0].id}
+ else if(g.missions&&g.cur===p.id&&missionDone(p))g.winner=p.id;
+ if(g.winner>=0){const w=g.players[g.winner];log(`🏆 ${nm(w)} gewinnt${g.missions&&alive().length>1?' – Mission erfüllt: '+missionText(w.mission):' – Weltherrschaft!'}`)}
+ return g.winner>=0}
+
+// ====================== Karten ======================
+function validSet(cs){if(cs.length!==3)return false;if(cs.some(c=>c.type==='joker'))return true;
+ const s=new Set(cs.map(c=>c.type));return s.size===1||s.size===3}
+function allSets(p){const h=p.cards,r=[];for(let a=0;a<h.length;a++)for(let b=a+1;b<h.length;b++)for(let c=b+1;c<h.length;c++)if(validSet([h[a],h[b],h[c]]))r.push([a,b,c]);return r}
+function bestSet(p){return argmax(allSets(p),s=>s.reduce((a,i)=>{const c=p.cards[i];return a+(c.type==='joker'?-3:0)+(c.t>=0&&g.owner[c.t]===p.id?2:0)},0))}
+function drawCard(p){if(!g.deck.length){g.deck=shuffle(g.discard);g.discard=[]}if(!g.deck.length)return null;const c=g.deck.pop();p.cards.push(c);return c}
+function trade(p,idx){idx=[...idx].sort((a,b)=>b-a);const cs=idx.map(i=>p.cards[i]);if(!validSet(cs))return 0;
+ idx.forEach(i=>p.cards.splice(i,1));g.discard.push(...cs);const v=tradeValue(g.trades++);
+ const own=cs.find(c=>c.t>=0&&g.owner[c.t]===p.id);if(own){g.arm[own.t]+=2;log(`${nm(p)} erhält 2 Bonusarmeen auf ${TER[own.t][0]}`)}
+ log(`🃏 ${nm(p)} tauscht Karten (${cs.map(c=>CICON[c.type]).join('')}) gegen <b>${v} Armeen</b>`);return v}
+const cardTxt=c=>`${CICON[c.type]} ${c.t>=0?TER[c.t][0]:'Joker'}`;
+
+// ====================== Kampf ======================
+let rollDie=()=>1+rnd(6);
+function battle(from,to){const a=Math.min(3,g.arm[from]-1),d=Math.min(2,g.arm[to]);if(a<1||d<1)return 0;
+ const A=Array.from({length:a},rollDie).sort((x,y)=>y-x),D=Array.from({length:d},rollDie).sort((x,y)=>y-x);
+ for(let k=0;k<Math.min(a,d);k++){if(A[k]>D[k])g.arm[to]--;else g.arm[from]--}
+ g.dice={A,D};return a}
+function conquer(p,from,to,move){const def=g.players[g.owner[to]];
+ move=Math.max(1,Math.min(g.arm[from]-1,Math.round(num(move))));
+ g.owner[to]=p.id;g.arm[to]=move;g.arm[from]-=move;g.conquered=true;
+ log(`⚔️ ${nm(p)} erobert ${TER[to][0]} von ${nm(def)}`);
+ if(!terrs(def.id).length)eliminate(def,p);}
+function eliminate(v,by){v.out=true;g.killedBy[v.id]=by.id;by.cards.push(...v.cards);
+ log(`💀 ${nm(v)} wurde von ${nm(by)} ausgelöscht${v.cards.length?` – ${by.name} übernimmt ${v.cards.length} Karte(n)`:''}`);v.cards=[];
+ if(g.missions)g.players.forEach(q=>{if(q!==by&&q.mission&&q.mission.k==='kill'&&q.mission.ci===v.ci){q.mission={k:'terr',n:24,min:1,conv:true};if(!q.bot)log('📜 Dein Ziel wurde von jemand anderem ausgelöscht – deine Mission lautet jetzt: 24 Gebiete besetzen.')}})}
+function reachable(pid,src){const seen=new Set([src]),q=[src];while(q.length){const x=q.pop();for(const y of ADJ[x])if(g.owner[y]===pid&&!seen.has(y)){seen.add(y);q.push(y)}}seen.delete(src);return[...seen]}
+function clampMove(pid,a,b,n){if(g.owner[a]!==pid||g.owner[b]!==pid||!reachable(pid,a).includes(b))return 0;return Math.max(0,Math.min(g.arm[a]-1,Math.round(num(n))))}
+const enemyAdj=(pid,t)=>ADJ[t].filter(j=>g.owner[j]!==pid);
+const attackSources=pid=>terrs(pid).filter(t=>g.arm[t]>=2&&enemyAdj(pid,t).length);
+const fortSources=pid=>terrs(pid).filter(t=>g.arm[t]>=2&&reachable(pid,t).length);
+
+// ====================== Bot-Logik ======================
+function missionConts(p){const m=p.mission;return m&&m.k==='cont'?m.c:[]}
+function killTarget(p){const m=p.mission;if(!m||m.k!=='kill')return-1;const t=g.players.find(q=>q.ci===m.ci);return t&&!t.out?t.id:-1}
+function focusConts(p){const sc=CK.map(k=>{const ts=CT[k],mine=ts.filter(i=>g.owner[i]===p.id).length;
+  if(mine===ts.length)return[k,-99];
+  const myA=ts.reduce((a,i)=>a+(g.owner[i]===p.id?g.arm[i]:0),0),enA=ts.reduce((a,i)=>a+(g.owner[i]!==p.id?g.arm[i]:0),0);
+  let s=mine/ts.length*4+CONT[k].b/CBORDER[k]*1.2-enA/(myA+4)*1.4-ts.length*0.08;if(missionConts(p).includes(k))s+=2;return[k,s]});
+ sc.sort((a,b)=>b[1]-a[1]);return sc.filter(x=>x[1]>-99).slice(0,1).map(x=>x[0])}
+function placeScore(p,t,extra,F,lead,kt){const en=enemyAdj(p.id,t);if(!en.length)return-1e9;
+ const a=g.arm[t]+extra,threat=en.reduce((s,j)=>s+g.arm[j],0);
+ let base=1;if(en.some(j=>F.includes(TER[j][1])))base+=2.2;if(F.includes(TER[t][1]))base+=0.8;
+ if(ownsCont(p.id,TER[t][1]))base+=1.4;if(en.some(j=>g.owner[j]===kt))base+=1.2;if(lead&&en.some(j=>g.owner[j]===lead.id&&lead.id!==p.id))base+=0.4;
+ return base/(1+0.06*a)+Math.max(0,threat-a)*0.12}
+function botPlace(p,n){const F=focusConts(p),lead=leader(),kt=killTarget(p);let ts=terrs(p.id);
+ if(!ts.some(t=>enemyAdj(p.id,t).length))ts=ts.slice(0,1);
+ const add=new Map();for(let k=0;k<n;k++){const t=argmax(ts,x=>placeScore(p,x,add.get(x)||0,F,lead,kt)+Math.random()*0.01);add.set(t,(add.get(t)||0)+1)}
+ add.forEach((v,t)=>g.arm[t]+=v);return add}
+function targetValue(p,to,F,lead,kt){const def=g.owner[to],k=TER[to][1];let v=1;
+ if(F.includes(k))v+=2.5;if(missionConts(p).includes(k))v+=1;
+ if(CT[k].every(i=>i===to||g.owner[i]===p.id))v+=CONT[k].b*1.5+2;
+ if(ownsCont(def,k))v+=CONT[k].b*1.2+1;
+ if(lead&&def===lead.id)v+=1;if(def===kt)v+=2.5;
+ if(terrs(def).length===1)v+=3+g.players[def].cards.length*1.5;
+ if(g.missions&&p.mission&&p.mission.k==='terr')v+=0.8;
+ return v}
+function botAttackChoice(p){const F=focusConts(p),lead=leader(),kt=killTarget(p);let best=null,bs=0;
+ for(const from of attackSources(p.id)){if(g.arm[from]<3&&g.conquered)continue;
+  for(const to of enemyAdj(p.id,from)){const pr=winProb(g.arm[from]-1,g.arm[to]),val=targetValue(p,to,F,lead,kt);
+   const thr=g.conquered?Math.max(0.55,0.75-val*0.03):0.5;if(pr<thr)continue;const s=pr*val+Math.random()*0.01;if(s>bs){bs=s;best={from,to,pr}}}}
+ return best}
+function botMove(p,from,to,minMove){const otherFrom=enemyAdj(p.id,from).length,enTo=enemyAdj(p.id,to).length,avail=g.arm[from]-1;
+ if(!otherFrom)return avail;if(!enTo)return minMove;
+ const tf=enemyAdj(p.id,from).reduce((a,j)=>a+g.arm[j],0),tt=enemyAdj(p.id,to).reduce((a,j)=>a+g.arm[j],0);
+ return Math.max(minMove,Math.min(avail,Math.round(avail*tt/(tt+tf+0.01))))}
+function botFortify(p){const F=focusConts(p),lead=leader(),kt=killTarget(p),hl=new Set();let moved=0,steps=0;
+ const front=t=>enemyAdj(p.id,t).length>0;
+ const need=t=>{const th=enemyAdj(p.id,t).reduce((a,j)=>a+g.arm[j],0);return placeScore(p,t,0,F,lead,kt)*10+th-g.arm[t]};
+ for(const src of terrs(p.id).filter(t=>!front(t)&&g.arm[t]>1).sort((a,b)=>g.arm[b]-g.arm[a])){
+  const dst=argmax(reachable(p.id,src).filter(front),need);if(dst==null)continue;
+  const n=clampMove(p.id,src,dst,g.arm[src]-1);if(!n)continue;g.arm[src]-=n;g.arm[dst]+=n;moved+=n;steps++;hl.add(src);hl.add(dst)}
+ for(let it=0;it<8;it++){const fr=terrs(p.id).filter(front);if(fr.length<2)break;
+  const rich=argmax(fr,t=>-need(t)),poor=argmax(reachable(p.id,rich).filter(front),need);if(poor==null)break;
+  const gap=Math.floor((need(poor)-need(rich))/2),n=clampMove(p.id,rich,poor,Math.min(gap,g.arm[rich]-2));
+  if(n<2)break;g.arm[rich]-=n;g.arm[poor]+=n;moved+=n;steps++;hl.add(rich);hl.add(poor)}
+ if(moved)log(`🚚 ${nm(p)} verschiebt insgesamt ${moved} Armeen (${steps} Bewegung${steps>1?'en':''} entlang eigener Ketten)`);
+ return moved?[...hl]:null}
+// ====================== Ablauf ======================
+async function runGame(){
+ g.phase='setup';const n=g.players.length;
+ while(g.players.some(p=>p.left>0)){for(const p of g.players){if(p.left<=0)continue;g.cur=p.id;
+  if(p.bot||g.autoSetup){botPlace(p,1);p.left--;if(p.bot){render();await sleep(SPEED/6)}}
+  else{const t=await humanClick(i=>g.owner[i]===p.id,'Setze 1 Armee auf ein eigenes Gebiet ('+p.left+' übrig)',['autoSetup']);
+   if(t==='autoSetup'){g.autoSetup=true;botPlace(p,1)}else g.arm[t]++;p.left--}}}
+ log('— Aufbau beendet. Der Kampf beginnt! —');g.turn=1;g.cur=0;
+ let human=g.players.find(p=>!p.bot),humanOutShown=false;
+ while(g.winner<0&&g.turn<=MAXTURN){const p=g.players[g.cur];
+  if(!p.out){g.conquered=false;g.sel=g.tgt=-1;g.hl=[];if(p.bot)await botTurn(p);else await humanTurn(p);
+   if(g.winner<0&&g.conquered&&!p.out){const c=drawCard(p);if(c)log(`${nm(p)} erhält eine Risikokarte${p.bot?'':': '+cardTxt(c)}`)}}
+  if(g.winner>=0)break;
+  if(HAS_DOM&&human&&human.out&&!humanOutShown){humanOutShown=true;
+   if(await ask('<h2>💀 Du wurdest ausgelöscht.</h2>',[['Weiter zusehen',false],['Neues Spiel',true]]))return location.reload();$('#speed').value='15';SPEED=15}
+  do{g.cur=(g.cur+1)%n}while(g.players[g.cur].out);g.turn++}
+ g.phase='over';render();
+ if(HAS_DOM&&g.winner>=0){const w=g.players[g.winner];
+  const ms=g.missions?'<p>'+g.players.map(p=>`${p.name}: ${missionText(p.mission)}`).join('<br>')+'</p>':'';
+  if(await ask(`<h2>${w.bot?'💻 '+w.name+' gewinnt.':'🏆 Du hast gewonnen!'}</h2>${ms}`,[['Neues Spiel',true],['Karte ansehen',false]]))location.reload()}}
+
+async function botTurn(p){g.phase='bot';render();await sleep(SPEED);
+ let pool=reinforcement(p.id);while(p.cards.length>=5){const s=bestSet(p);if(!s)break;pool+=trade(p,s)}
+ const add=botPlace(p,pool);g.hl=[...add.keys()];log(`${nm(p)} setzt ${pool} Armeen`);render();await sleep(SPEED);
+ for(let it=0;it<120;it++){if(checkWin(p))return;const c=botAttackChoice(p);if(!c)break;
+  g.hl=[c.from,c.to];g.sel=c.from;g.tgt=c.to;
+  let used=0;while(g.arm[c.from]>1&&g.arm[c.to]>0){used=battle(c.from,c.to);if(winProb(g.arm[c.from]-1,g.arm[c.to])<0.3)break}
+  render();await sleep(SPEED);
+  if(g.arm[c.to]===0){conquer(p,c.from,c.to,botMove(p,c.from,c.to,used));
+   if(p.cards.length>=6){let extra=0;while(p.cards.length>=5){const s=bestSet(p);if(!s)break;extra+=trade(p,s)}if(extra)botPlace(p,extra)}
+   render();if(checkWin(p))return;await sleep(SPEED/2)}}
+ g.sel=g.tgt=-1;const f=botFortify(p);if(f)g.hl=f;render();checkWin(p);await sleep(SPEED)}
+
+async function humanTurn(p){g.phase='reinforce';g.fortified=false;
+ if(p.cards.length>=5)log('Du hast 5 oder mehr Karten und musst eintauschen.');
+ g.pool=reinforcement(p.id);while(p.cards.length>=5)g.pool+=await humanTrade(p,true);
+ log(`Du erhältst ${g.pool} Armeen`);
+ await placeLoop(p,'Verstärken');
+ g.phase='attack';g.sel=g.tgt=-1;
+ for(;;){if(checkWin(p))return;
+  const r=await humanInput();
+  if(r.b==='endAttack')break;
+  if(r.b==='roll'||r.b==='blitz'){if(g.sel<0||g.tgt<0)continue;const from=g.sel,to=g.tgt;let used=0;
+   do{used=battle(from,to);if(r.b==='blitz'){render();await sleep(Math.min(SPEED,90))}}while(r.b==='blitz'&&g.arm[from]>1&&g.arm[to]>0);
+   if(g.arm[to]===0){const max=g.arm[from]-1;let mv=used;
+    if(max>used)mv=await ask(`<h3>${TER[to][0]} erobert!</h3><p>Wie viele Armeen ziehst du nach? (mind. ${used})</p><input type="range" id="mv" min="${used}" max="${max}" value="${max}"><p style="text-align:center;font-size:20px"><b id="mvv">${max}</b></p>`,
+     [['Nachziehen',()=>+$('#mv').value]],()=>{$('#mv').oninput=e=>$('#mvv').textContent=e.target.value});
+    conquer(p,from,to,mv);g.tgt=-1;g.sel=g.arm[to]>=2&&enemyAdj(p.id,to).length?to:(g.arm[from]>=2?from:-1);
+    if(p.cards.length>=6&&!checkWin(p)){log('Du hast 6 oder mehr Karten und musst sofort eintauschen.');const keep=g.phase;g.phase='bonus';g.pool=0;
+     while(p.cards.length>=5)g.pool+=await humanTrade(p,true);await placeLoop(p,'Bonusarmeen setzen');g.phase=keep}}
+   else if(g.arm[from]<2){g.sel=-1;g.tgt=-1}
+   render();continue}
+  if(r.c!=null){const t=r.c;
+   if(g.owner[t]===p.id){if(g.arm[t]>=2&&enemyAdj(p.id,t).length){g.sel=t;g.tgt=-1}}
+   else if(g.sel>=0&&isAdj(g.sel,t))g.tgt=t;render()}}
+ g.phase='fortify';g.sel=g.tgt=-1;g.moves=0;
+ for(;;){const r=await humanInput();if(r.b==='endTurn')break;
+  if(r.c!=null){const t=r.c;if(g.owner[t]!==p.id)continue;
+   if(g.sel>=0&&t!==g.sel&&reachable(p.id,g.sel).includes(t)){const max=g.arm[g.sel]-1;
+    const n=await ask(`<h3>Verschieben: ${TER[g.sel][0]} → ${TER[t][0]}</h3><input type="range" id="mv" min="1" max="${max}" value="${max}"><p style="text-align:center;font-size:20px"><b id="mvv">${max}</b></p>`,
+     [['Verschieben',()=>+$('#mv').value],['Abbrechen',null]],()=>{$('#mv').oninput=e=>$('#mvv').textContent=e.target.value});
+    if(n){const k=clampMove(p.id,g.sel,t,n);g.arm[g.sel]-=k;g.arm[t]+=k;g.moves++;log(`🚚 Du verschiebst ${k} Armeen: ${TER[g.sel][0]} → ${TER[t][0]}`);g.hl=[g.sel,t];g.sel=-1}}
+   else if(t===g.sel)g.sel=-1;
+   else if(g.arm[t]>=2&&reachable(p.id,t).length)g.sel=t;render()}}
+ g.sel=g.tgt=-1;checkWin(p)}
+
+async function placeLoop(p,label){
+ while(g.pool>0){const r=await humanInput();
+  if(r.b==='trade'){g.pool+=await humanTrade(p,false);continue}
+  if(r.b==='autoPlace'){const add=botPlace(p,g.pool);g.hl=[...add.keys()];g.pool=0;break}
+  if(r.b&&r.b.startsWith('amt')){g.amount=r.b==='amtAll'?Infinity:+r.b.slice(3);render();continue}
+  if(r.c!=null&&g.owner[r.c]===p.id){const k=Math.min(g.pool,g.amount);g.arm[r.c]+=k;g.pool-=k;render()}}}
+async function humanTrade(p,forced){const sets=allSets(p);if(!sets.length)return 0;
+ const best=bestSet(p);
+ const res=await ask(`<h3>🃏 Karten eintauschen${forced?' (Pflicht)':''}</h3><p>Aktueller Wert: <b>${tradeValue(g.trades)} Armeen</b>. Wähle 3 Karten: drei gleiche, drei verschiedene oder mit Joker.</p>
+  <div class="cardl">${p.cards.map((c,i)=>`<label><input type="checkbox" data-ci="${i}" ${best.includes(i)?'checked':''}> ${cardTxt(c)} <small>(${CTN[c.type]}${c.t>=0&&g.owner[c.t]===p.id?', dein Gebiet: +2':''})</small></label>`).join('')}</div>`,
+  [['Eintauschen',()=>[...document.querySelectorAll('[data-ci]:checked')].map(x=>+x.dataset.ci),()=>{const s=[...document.querySelectorAll('[data-ci]:checked')].map(x=>+x.dataset.ci);return validSet(s.map(i=>p.cards[i]))?'':'Kein gültiges Set (genau 3 Karten).'}],
+   ...(forced?[]:[['Abbrechen',null]])]);
+ if(!res)return 0;const v=trade(p,res);render();return v}
+
+// ====================== UI ======================
+const $=s=>document.querySelector(s);
+let inputR=null,clickOK=null,extraBtns=[];
+function humanInput(){return new Promise(r=>{inputR=r;render()})}
+function humanClick(ok,msg,btns=[]){g.msg=msg;clickOK=ok;extraBtns=btns;return new Promise(r=>{inputR=x=>{if(x.b){r(x.b)}else if(ok(x.c))r(x.c);else humanClick(ok,msg,btns).then(r)};render()})}
+function send(x){if(!inputR)return;const r=inputR;inputR=null;clickOK=null;extraBtns=[];r(x)}
+function openModal(html,btns,after){$('#mbody').innerHTML=html+'<div id="merr"></div>';const bt=$('#mbtns');bt.innerHTML='';
+ btns.forEach(([l,f],i)=>{const b=document.createElement('button');b.type='button';b.textContent=l;if(i===0)b.className='pri';b.onclick=f;bt.appendChild(b)});
+ $('#modal').hidden=false;if(after)after();const f=$('#mbtns button');if(f)f.focus()}
+function ask(html,buttons,after){return new Promise(res=>openModal(html,buttons.map(([l,v,val])=>[l,()=>{
+ if(val){const e=val();if(e){$('#merr').textContent=e;return}}const o=typeof v==='function'?v():v;$('#modal').hidden=true;res(o)}]),after))}
+function log(s){if(!HAS_DOM)return;const d=document.createElement('div');d.innerHTML=s;const L=$('#log');L.prepend(d);while(L.children.length>250)L.lastChild.remove()}
+
+function validTargets(){const p=g.players[g.cur];if(!inputR||p.bot)return new Set();
+ if(clickOK)return new Set(terrs(p.id));
+ if(g.phase==='reinforce'||g.phase==='bonus')return new Set(terrs(p.id));
+ if(g.phase==='attack')return new Set(g.sel>=0?enemyAdj(p.id,g.sel):attackSources(p.id));
+ if(g.phase==='fortify')return new Set(g.sel>=0?reachable(p.id,g.sel):fortSources(p.id));
+ return new Set()}
+function render(){if(!HAS_DOM||!g)return;renderMap();renderSide()}
+function renderMap(){let s='';const VT=validTargets(),strong=(g.phase==='attack'||g.phase==='fortify')&&g.sel>=0;
+ const pts=i=>CELL[i].map(p=>p[0].toFixed(1)+','+p[1].toFixed(1)).join(' ');
+ s+=`<defs><pattern id="wv" width="24" height="12" patternUnits="userSpaceOnUse"><path d="M0 6 Q6 2 12 6 T24 6" fill="none" stroke="#ffffff14" stroke-width="1.5"/></pattern></defs><rect width="1000" height="560" fill="url(#wv)"/>`;
+ SEA.forEach(([a,b])=>{const A=TER[a],B=TER[b];
+  if((a===TI['Alaska']&&b===TI['Kamtschatka'])||(b===TI['Alaska']&&a===TI['Kamtschatka'])){const al=TER[TI['Alaska']],ka=TER[TI['Kamtschatka']];
+   s+=`<line x1="${al[2]}" y1="${al[3]}" x2="0" y2="${al[3]-8}" stroke="#fff" stroke-width="2.5" stroke-dasharray="7 5" opacity=".8"/><line x1="${ka[2]}" y1="${ka[3]}" x2="1000" y2="${ka[3]+6}" stroke="#fff" stroke-width="2.5" stroke-dasharray="7 5" opacity=".8"/>`}
+  else s+=`<line x1="${A[2]}" y1="${A[3]}" x2="${B[2]}" y2="${B[3]}" stroke="#fff" stroke-width="2.5" stroke-dasharray="7 5" opacity=".8"/>`});
+ TER.forEach((t,i)=>{s+=`<polygon points="${pts(i)}" fill="${CONT[t[1]].c}" stroke="${CONT[t[1]].c}" stroke-width="9" stroke-linejoin="round"/>`});
+ TER.forEach((t,i)=>{const o=g.owner[i],col=o>=0?g.players[o].color:'#999',sel=i===g.sel||i===g.tgt,hl=g.hl.includes(i);
+  s+=`<polygon class="terr" data-t="${i}" points="${pts(i)}" fill="${col}" fill-opacity="${VT.size&&!VT.has(i)?.22:.5}" stroke="${sel?'#fff':hl?'#ffd23f':'#0005'}" stroke-width="${sel||hl?3.5:1.2}"><title>${t[0]} (${CONT[t[1]].n}) – ${o>=0?g.players[o].name:''}: ${g.arm[i]} Armeen</title></polygon>`;
+  if(VT.has(i))s+=`<polygon points="${pts(i)}" fill="none" stroke="#ffd23f" stroke-width="${strong?4:2.5}" class="pulse" pointer-events="none"/>`});
+ if(g.sel>=0&&g.tgt>=0){const A=TER[g.sel],B=TER[g.tgt];s+=`<line x1="${A[2]}" y1="${A[3]}" x2="${B[2]}" y2="${B[3]}" stroke="#fff" stroke-width="5" pointer-events="none" opacity=".9"/>`}
+ TER.forEach((t,i)=>{const o=g.owner[i],col=o>=0?g.players[o].color:'#999',txt=o>=0&&g.players[o].ci===3?'#000':'#fff';
+  s+=`<text x="${t[2]}" y="${t[3]-17}" text-anchor="middle" font-size="9.5" font-weight="600" fill="#111" stroke="#fff" stroke-width="2.5" paint-order="stroke" pointer-events="none">${t[0]}</text>`;
+  s+=`<circle cx="${t[2]}" cy="${t[3]+3}" r="13" fill="${col}" stroke="#fff" stroke-width="2" pointer-events="none"/><text x="${t[2]}" y="${t[3]+8}" text-anchor="middle" font-size="13" font-weight="bold" fill="${txt}" pointer-events="none">${g.arm[i]}</text>`});
+ [['na',150,22],['sa',335,525],['eu',530,25],['af',435,470],['as',700,30],['au',740,545]].forEach(([k,x,y])=>{
+  s+=`<text x="${x}" y="${y}" font-size="13" font-weight="bold" fill="${CONT[k].c}" stroke="#123" stroke-width="3" paint-order="stroke">${CONT[k].n} +${CONT[k].b}</text>`});
+ $('#map').innerHTML=s}
+function reason(a){const p=g.players[g.cur];
+ if(a==='trade')return allSets(p).length?'':'Kein gültiges Kartenset';
+ if(a==='roll'||a==='blitz')return g.sel<0?'Wähle zuerst ein eigenes Gebiet (mind. 2 Armeen)':g.tgt<0?'Wähle ein angrenzendes feindliches Gebiet':'';
+ return''}
+function renderSide(){const cp=g.players[g.cur],me=g.players.find(p=>!p.bot)||g.players[0];
+ $('#players').innerHTML=g.players.map(p=>`<div class="pl ${p.id===g.cur&&g.phase!=='over'?'cur':''} ${p.out?'out':''}"><span class="dot" style="background:${p.color}"></span><div><b>${p.name}</b><br>
+  <small>${CK.filter(k=>ownsCont(p.id,k)).map(k=>`<span style="background:${CONT[k].c};border-radius:4px;padding:0 3px">${CONT[k].n.slice(0,3)}</span>`).join(' ')}</small></div>
+  <div class="r">🗺️ ${terrs(p.id).length} · 🪖 ${armies(p.id)}<br>🃏 ${p.cards.length}${g.phase==='setup'&&p.left>0?' · Rest '+p.left:''}</div></div>`).join('');
+ let st;const hum=!cp.bot&&inputR;
+ if(g.phase==='over')st=g.winner>=0?`🏆 ${g.players[g.winner].name} hat gewonnen!`:'Spiel beendet';
+ else if(clickOK&&hum)st='👉 '+g.msg;
+ else if(cp.bot)st=`💻 ${cp.name} ist am Zug …`;
+ else if(g.phase==='reinforce'||g.phase==='bonus')st=`Verstärken: noch <b>${g.pool}</b> Armeen setzen – klicke eigene Gebiete`;
+ else if(g.phase==='attack')st=g.sel<0?'Angreifen: Wähle ein eigenes Gebiet mit mind. 2 Armeen':g.tgt<0?`Von ${TER[g.sel][0]}: Wähle das Ziel`:`${TER[g.sel][0]} (${g.arm[g.sel]}) ⚔️ ${TER[g.tgt][0]} (${g.arm[g.tgt]}) – Siegchance ${Math.round(winProb(g.arm[g.sel]-1,g.arm[g.tgt])*100)} %`;
+ else if(g.phase==='fortify')st=(g.sel<0?'Verschieben: Wähle ein Startgebiet – beliebig viele Bewegungen entlang eigener Ketten':`Von ${TER[g.sel][0]} (${g.arm[g.sel]}): Wähle ein über eigene Gebiete verbundenes Ziel (erneut klicken = abwählen)`)+(g.moves?` · ${g.moves} Bewegung(en) bisher`:'');
+ else st='…';
+ $('#status').innerHTML=st;
+ $('#diceBox').innerHTML=g.dice?g.dice.A.map(v=>`<div class="die a">${v}</div>`).join('')+'<span style="margin:0 4px">vs</span>'+g.dice.D.map(v=>`<div class="die d">${v}</div>`).join(''):'<small>Würfel erscheinen beim Angriff</small>';
+ const B=[];
+ if(hum&&clickOK){if(extraBtns.includes('autoSetup'))B.push(['autoSetup','⚡ Automatisch verteilen','full pri'])}
+ else if(hum&&(g.phase==='reinforce'||g.phase==='bonus')){[['amt1','+1'],['amt3','+3'],['amt5','+5'],['amtAll','Alle']].forEach(([a,l])=>{const v=a==='amtAll'?Infinity:+a.slice(3);B.push([a,l,g.amount===v?'on':''])});
+  if(g.phase==='reinforce')B.push(['trade','🃏 Karten eintauschen','']);B.push(['autoPlace','⚡ Automatisch verteilen','pri'])}
+ else if(hum&&g.phase==='attack')B.push(['roll','🎲 Angreifen (1 Wurf)','pri'],['blitz','⚔️ Bis zum Ende','pri'],['endAttack','Weiter zu Verschieben ➜','full']);
+ else if(hum&&g.phase==='fortify')B.push(['endTurn','Zug beenden ➜','full pri']);
+ const ctl=$('#ctl');ctl.innerHTML='';
+ B.forEach(([a,l,c])=>{const b=document.createElement('button');b.type='button';b.textContent=l;b.className=c||'';const why=reason(a);b.disabled=!!why;b.title=why||l;b.onclick=()=>send({b:a});ctl.appendChild(b)});
+ if(!B.length){ctl.innerHTML=`<div class="full" style="color:#666;font-size:13px">${g.phase==='over'?'Spiel beendet':'Bitte warten …'}</div>`}
+ $('#mission').innerHTML=`<b>🎯 ${g.missions?'Deine Mission':'Ziel'}:</b> ${missionText(me.mission)}`;
+ $('#cards').innerHTML=`<b>Deine Karten (${me.cards.length}):</b> ${me.cards.map(cardTxt).join(' · ')||'–'}<br>Nächster Eintauschwert: <b>${tradeValue(g.trades)}</b> · Verstärkung: ${reinforcement(me.id)}`;
+ $('#conts').innerHTML=CK.map(k=>{const o=CT[k].map(i=>g.owner[i]),own=o.every(x=>x===o[0])?g.players[o[0]]:null;
+  return `<div style="display:flex;justify-content:space-between"><span><span style="display:inline-block;width:10px;height:10px;background:${CONT[k].c};margin-right:4px"></span>${CONT[k].n} (+${CONT[k].b})</span><span>${own?nm(own):CT[k].filter(i=>g.owner[i]===me.id).length+'/'+CT[k].length+' deins'}</span></div>`}).join('')}
+
+async function start(){
+ $('#map').addEventListener('click',e=>{const el=e.target.closest('[data-t]');if(el)send({c:+el.dataset.t})});
+ $('#speed').onchange=e=>{SPEED=+e.target.value};SPEED=+$('#speed').value;$('#newBtn').onclick=()=>location.reload();
+ newGame(3,false);render();
+ const cfg=await ask(`<h2>🌍 Risiko</h2><p>Klassisches Risiko gegen den Computer.</p>
+  <p>Gegner: <select id="cB">${[2,3,4,5].map(n=>`<option value="${n}" ${n===3?'selected':''}>${n} Computer (${n+1} Spieler, je ${START[n+1]} Armeen)</option>`).join('')}</select></p>
+  <p>Ziel: <select id="cM"><option value="0">Weltherrschaft</option><option value="1">Geheime Missionen</option></select></p>
+  <p><small><b>Hausregel:</b> In der Verschiebe-Phase darfst du beliebig viele Armeen beliebig oft entlang zusammenhängender eigener Gebiete verschieben (mind. 1 bleibt stehen).<br>Klicke Gebiete zum Setzen, Angreifen und Verschieben. Gültige Ziele leuchten gelb. Über deaktivierte Buttons erscheint die Begründung.</small></p>`,
+  [['Spiel starten',()=>({b:+$('#cB').value,m:$('#cM').value==='1'})]]);
+ newGame(cfg.b,cfg.m);$('#log').innerHTML='';log(`Spiel gestartet – ${g.players.length} Spieler. Setze deine Armeen!`);render();runGame()}
+if(HAS_DOM)start();
+</script>
+</body></html>
