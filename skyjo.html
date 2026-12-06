@@ -1,0 +1,888 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Skyjo – gegen den Computer</title>
+<style>
+:root{
+  --bg:#e9eef5; --panel:#ffffff; --text:#1d2433; --muted:#5b6577; --border:#d3dae5;
+  --accent:#6a4cff; --accent2:#ff9f1c; --danger:#e04848; --ok:#2e9d57;
+  --felt1:#2f8a63; --felt2:#1f6447; --shadow:0 4px 14px rgba(20,30,60,.12);
+}
+[data-theme="dark"]{
+  --bg:#10141d; --panel:#1a2030; --text:#e8ecf4; --muted:#9aa4b8; --border:#2c3548;
+  --felt1:#1f5a43; --felt2:#123628; --shadow:0 4px 18px rgba(0,0,0,.45);
+}
+@media (prefers-color-scheme: dark){
+  :root:not([data-theme="light"]){
+    --bg:#10141d; --panel:#1a2030; --text:#e8ecf4; --muted:#9aa4b8; --border:#2c3548;
+    --felt1:#1f5a43; --felt2:#123628; --shadow:0 4px 18px rgba(0,0,0,.45);
+  }
+}
+*{box-sizing:border-box}
+html,body{margin:0;padding:0}
+body{font-family:system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif;background:var(--bg);color:var(--text);min-height:100vh}
+button,select,input{font:inherit}
+button{cursor:pointer;border:none;border-radius:10px;padding:.5rem .9rem;background:var(--accent);color:#fff;font-weight:600;transition:transform .1s,opacity .2s}
+button:hover:not(:disabled){transform:translateY(-1px)}
+button:disabled{opacity:.4;cursor:not-allowed}
+button.secondary{background:var(--panel);color:var(--text);border:1px solid var(--border)}
+button:focus-visible,select:focus-visible,input:focus-visible,.card.clickable:focus-visible{outline:3px solid var(--accent2);outline-offset:2px}
+select,input{background:var(--panel);color:var(--text);border:1px solid var(--border);border-radius:8px;padding:.4rem .5rem}
+.hidden{display:none!important}
+
+/* Header */
+header{display:flex;align-items:center;gap:.6rem;flex-wrap:wrap;padding:.5rem 1rem;background:var(--panel);border-bottom:1px solid var(--border);position:sticky;top:0;z-index:20}
+header h1{font-size:1.3rem;margin:0;letter-spacing:.08em;background:linear-gradient(90deg,#4a3ab8,#2fa9de,#3a9b34,#f2c11b,#d8312a);-webkit-background-clip:text;background-clip:text;color:transparent;font-weight:900}
+header .info{color:var(--muted);font-weight:600}
+header .spacer{flex:1}
+header label{font-size:.85rem;color:var(--muted)}
+
+/* Menu */
+.menu{max-width:520px;margin:2rem auto;padding:1.5rem;background:var(--panel);border-radius:18px;box-shadow:var(--shadow)}
+.menu h2{margin-top:0}
+.menu .row{display:flex;justify-content:space-between;align-items:center;gap:1rem;margin:.7rem 0}
+.menu .row select,.menu .row input{min-width:170px}
+.menu .actions{display:flex;gap:.6rem;flex-wrap:wrap;margin-top:1.2rem}
+.menu details{margin-top:1.2rem;color:var(--muted);font-size:.92rem}
+.menu details li{margin:.25rem 0}
+
+/* Layout */
+.layout{display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:1rem;padding:1rem;max-width:1450px;margin:0 auto}
+@media (max-width:920px){.layout{grid-template-columns:1fr;padding:.5rem;gap:.6rem}}
+.board{display:flex;flex-direction:column;gap:.9rem;min-width:0}
+.opponents{display:flex;flex-wrap:wrap;gap:.6rem;justify-content:center}
+.panel{background:var(--panel);border:2px solid var(--border);border-radius:14px;box-shadow:var(--shadow);transition:border-color .2s,box-shadow .2s}
+.panel.active{border-color:var(--accent);box-shadow:0 0 0 3px rgba(106,76,255,.35),var(--shadow)}
+.opp{padding:.4rem .55rem;--w:clamp(17px,3.4vw,31px)}
+.opp .corner{display:none}
+.phead{display:flex;align-items:center;gap:.35rem;font-weight:700;font-size:.9rem;margin-bottom:.15rem}
+.pstats{font-size:.75rem;color:var(--muted);margin-bottom:.3rem}
+.badge{font-size:.7rem;background:var(--accent2);color:#111;border-radius:6px;padding:0 .35rem;font-weight:700}
+.badge.turn{background:var(--accent);color:#fff}
+.grid{display:grid;grid-template-rows:repeat(3,auto);grid-auto-flow:column;gap:4px;justify-content:center}
+.me .grid{gap:7px}
+.grid-empty{font-size:.8rem;color:var(--muted);padding:.5rem;text-align:center}
+
+/* Table center */
+.table{background:radial-gradient(ellipse at center,var(--felt1),var(--felt2));border-radius:18px;padding:.9rem;display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:1rem 1.4rem;box-shadow:inset 0 0 30px rgba(0,0,0,.35);color:#fff;--w:clamp(50px,13vw,78px)}
+.pile{display:flex;flex-direction:column;align-items:center;gap:.3rem}
+.pile .lbl{font-size:.75rem;opacity:.9;font-weight:600}
+.controls{display:flex;flex-direction:column;gap:.5rem;align-items:center;max-width:290px;text-align:center}
+.hint{font-weight:600;min-height:2.6em;font-size:.95rem}
+.final-banner{background:var(--danger);color:#fff;border-radius:8px;padding:.15rem .6rem;font-weight:800;font-size:.85rem;animation:pulse 1.2s infinite}
+@keyframes pulse{50%{opacity:.6}}
+
+.me{padding:.6rem .8rem .9rem;--w:clamp(50px,17vw,82px)}
+.me .phead{font-size:1.05rem;justify-content:center}
+.me .pstats{text-align:center;font-size:.85rem}
+
+/* Cards */
+.card{width:var(--w);aspect-ratio:2/3;border-radius:calc(var(--w)*.14);position:relative;display:flex;align-items:center;justify-content:center;font-weight:900;font-size:calc(var(--w)*.42);box-shadow:0 2px 5px rgba(0,0,0,.3);user-select:none;color:#fff;border:2px solid rgba(255,255,255,.85);text-shadow:0 1px 2px rgba(0,0,0,.35);transition:transform .15s}
+.card .corner{position:absolute;font-size:calc(var(--w)*.17);top:3%;left:9%}
+.card .corner.br{top:auto;left:auto;bottom:3%;right:9%;transform:rotate(180deg)}
+.card.back{background:repeating-linear-gradient(45deg,#5b3fd6 0 6px,#6c52ea 6px 12px)}
+.card.back .logo{font-size:calc(var(--w)*.15);letter-spacing:.05em;transform:rotate(-60deg);opacity:.85;font-weight:900}
+.card.empty{background:rgba(255,255,255,.08);border:2px dashed rgba(255,255,255,.5);box-shadow:none}
+.c-neg{background:linear-gradient(145deg,#4f3fc2,#2a2785)}
+.c-zero{background:linear-gradient(145deg,#73d6f8,#2ba5da)}
+.c-low{background:linear-gradient(145deg,#72d15e,#379833)}
+.c-mid{background:linear-gradient(145deg,#ffe36e,#f0bd14);color:#4a3b00;text-shadow:none}
+.c-high{background:linear-gradient(145deg,#ff7d48,#d42f28)}
+.card.clickable{cursor:pointer}
+.card.clickable:hover{transform:translateY(-4px);box-shadow:0 0 0 3px var(--accent2),0 6px 12px rgba(0,0,0,.3)}
+.card.selectable{box-shadow:0 0 0 2px rgba(255,159,28,.75),0 2px 5px rgba(0,0,0,.3)}
+.pilecount{font-size:.72rem;opacity:.85}
+.fx-flip{animation:flip .45s ease}
+@keyframes flip{0%{transform:rotateY(90deg)}100%{transform:rotateY(0)}}
+.fx-swap{animation:swapin .45s ease}
+@keyframes swapin{0%{transform:scale(.55) translateY(-25px);opacity:.2}100%{transform:none;opacity:1}}
+.fx-draw{animation:drawin .4s ease}
+@keyframes drawin{0%{transform:translateX(-70px) scale(.8) rotate(-8deg);opacity:0}100%{transform:none;opacity:1}}
+.fx-pop{animation:pop .35s ease}
+@keyframes pop{0%{transform:scale(.7)}60%{transform:scale(1.1)}100%{transform:none}}
+.card.removing{animation:remove .55s ease forwards}
+@keyframes remove{0%{transform:none;box-shadow:0 0 0 4px #fff}100%{transform:scale(.2) rotate(20deg);opacity:0}}
+@media (prefers-reduced-motion:reduce){.fx-flip,.fx-swap,.fx-draw,.fx-pop{animation:none}}
+
+/* Side */
+.side{display:flex;flex-direction:column;gap:.8rem;min-width:0}
+.side .panel{padding:.7rem}
+.side h3{margin:.1rem 0 .5rem;font-size:1rem}
+.scorelist{list-style:none;margin:0;padding:0}
+.scorelist li{display:flex;justify-content:space-between;padding:.25rem .3rem;border-radius:6px;font-size:.9rem}
+.scorelist li.active{background:rgba(106,76,255,.15);font-weight:700}
+.log{list-style:none;margin:0;padding:0;max-height:46vh;overflow:auto;font-size:.82rem}
+@media (max-width:920px){.log{max-height:28vh}}
+.log li{padding:.3rem .2rem;border-bottom:1px solid var(--border)}
+.log li.sys{color:var(--accent);font-weight:700}
+.log li.warn{color:var(--danger);font-weight:700}
+.log li.human{color:var(--ok)}
+
+/* Overlays */
+.overlay{position:fixed;inset:0;background:rgba(5,8,15,.6);display:flex;align-items:center;justify-content:center;z-index:50;padding:1rem}
+.modal{background:var(--panel);color:var(--text);border-radius:16px;padding:1.2rem 1.3rem;max-width:680px;width:100%;max-height:90vh;overflow:auto;box-shadow:0 10px 40px rgba(0,0,0,.4)}
+.modal h2{margin-top:0}
+.modal .actions{display:flex;gap:.6rem;flex-wrap:wrap;justify-content:flex-end;margin-top:1rem}
+table.st{width:100%;border-collapse:collapse;font-size:.9rem}
+table.st th,table.st td{padding:.4rem .5rem;border-bottom:1px solid var(--border);text-align:right}
+table.st th:first-child,table.st td:first-child{text-align:left}
+table.st tr.total td{font-weight:800;border-top:2px solid var(--border)}
+.dbl{color:var(--danger);font-weight:800}
+.note{font-size:.85rem;color:var(--muted);margin-top:.6rem}
+.rank{font-size:1.05rem}
+.rank li{margin:.35rem 0}
+.floatbtn{position:fixed;bottom:1rem;right:1rem;z-index:45;box-shadow:var(--shadow)}
+.toast{position:fixed;top:4.2rem;left:50%;transform:translateX(-50%);background:var(--danger);color:#fff;padding:.6rem 1rem;border-radius:12px;font-weight:800;z-index:60;box-shadow:var(--shadow);animation:toast 2.6s forwards;text-align:center;max-width:90vw}
+@keyframes toast{0%{opacity:0;transform:translate(-50%,-10px)}10%,80%{opacity:1;transform:translate(-50%,0)}100%{opacity:0}}
+.scrollx{overflow-x:auto}
+</style>
+</head>
+<body>
+<header>
+  <h1>SKYJO</h1>
+  <span class="info" id="roundInfo"></span>
+  <span class="spacer"></span>
+  <label for="speedSel">Bot-Tempo</label>
+  <select id="speedSel" aria-label="Bot-Geschwindigkeit">
+    <option value="slow">Langsam</option>
+    <option value="normal" selected>Normal</option>
+    <option value="fast">Schnell</option>
+    <option value="instant">Sofort</option>
+  </select>
+  <button type="button" class="secondary" id="btnScores">Punktetabelle</button>
+  <button type="button" class="secondary" id="btnTheme" title="Hell/Dunkel umschalten" aria-label="Hell/Dunkel umschalten">◐</button>
+  <button type="button" class="secondary" id="btnMenu">Menü</button>
+</header>
+
+<!-- Startmenü -->
+<section id="menuScreen" class="menu">
+  <h2>Neues Spiel</h2>
+  <div class="row"><label for="inName">Dein Name</label><input id="inName" maxlength="16" value="Du"></div>
+  <div class="row"><label for="inBots">Computergegner</label>
+    <select id="inBots"><option>1</option><option selected>2</option><option>3</option><option>4</option><option>5</option><option>6</option><option>7</option></select></div>
+  <div class="row"><label for="inDiff">Schwierigkeit</label>
+    <select id="inDiff"><option value="easy">Leicht</option><option value="medium" selected>Mittel</option><option value="hard">Schwer</option></select></div>
+  <div class="row"><label for="inSpeed">Bot-Geschwindigkeit</label>
+    <select id="inSpeed"><option value="slow">Langsam</option><option value="normal" selected>Normal</option><option value="fast">Schnell</option><option value="instant">Sofort</option></select></div>
+  <div class="actions">
+    <button type="button" id="btnStart">Spiel starten</button>
+    <button type="button" class="secondary hidden" id="btnResume">Spiel fortsetzen</button>
+  </div>
+  <details>
+    <summary>Kurzregeln</summary>
+    <ul>
+      <li>Jeder hat 12 Karten (3×4), deckt zu Beginn 2 auf. Ziel: möglichst wenige Punkte.</li>
+      <li>Im Zug: Ablagekarte nehmen und tauschen <b>oder</b> vom Stapel ziehen und tauschen bzw. abwerfen und eine verdeckte Karte aufdecken.</li>
+      <li>Drei gleiche offene Karten in einer Spalte werden entfernt.</li>
+      <li>Hat jemand alle Karten offen, hat jeder andere noch einen Zug.</li>
+      <li>Wer beendet und nicht allein die niedrigste Punktzahl hat, bekommt positive Punkte doppelt.</li>
+      <li>Ab 100 Punkten endet das Spiel – die niedrigste Summe gewinnt.</li>
+    </ul>
+  </details>
+</section>
+
+<!-- Spiel -->
+<div id="gameScreen" class="layout hidden">
+  <div class="board">
+    <div class="opponents" id="opponents"></div>
+    <div class="table" id="table">
+      <div class="pile"><span class="lbl">Nachziehstapel</span><div id="deckSlot"></div><span class="pilecount" id="deckCount"></span></div>
+      <div class="pile"><span class="lbl">Ablagestapel</span><div id="discardSlot"></div><span class="pilecount">&nbsp;</span></div>
+      <div class="pile"><span class="lbl">Gezogene Karte</span><div id="drawnSlot"></div><span class="pilecount">&nbsp;</span></div>
+      <div class="controls">
+        <div id="finalBanner" class="final-banner hidden">Letzte Runde!</div>
+        <div class="hint" id="hint" aria-live="polite"></div>
+        <button type="button" id="btnDiscardFlip">Abwerfen &amp; aufdecken</button>
+      </div>
+    </div>
+    <div class="panel me" id="mePanel"></div>
+  </div>
+  <aside class="side">
+    <div class="panel"><h3>Spielstand</h3><ul class="scorelist" id="scoreList"></ul></div>
+    <div class="panel"><h3>Ereignisprotokoll</h3><ul class="log" id="log"></ul></div>
+  </aside>
+</div>
+
+<div id="overlay" class="overlay hidden"><div class="modal" id="modal" role="dialog" aria-modal="true"></div></div>
+<button type="button" id="btnBackToResult" class="floatbtn hidden">Zur Auswertung</button>
+
+<script>
+'use strict';
+/* =========================================================
+   1) SPIELLOGIK (Regeln, reine Funktionen)
+   ========================================================= */
+const VALUES = [-2,-1,0,1,2,3,4,5,6,7,8,9,10,11,12];
+const DIST = {}; VALUES.forEach(v => DIST[v] = v === -2 ? 5 : v === -1 ? 10 : v === 0 ? 15 : 10);
+
+const Rules = {
+  createDeck(){ const d=[]; VALUES.forEach(v=>{ for(let i=0;i<DIST[v];i++) d.push(v); }); return d; },
+  shuffle(a){ for(let i=a.length-1;i>0;i--){ const j=Math.floor(Math.random()*(i+1)); [a[i],a[j]]=[a[j],a[i]]; } return a; },
+  cardCount(g){ return g.reduce((s,col)=>s+col.length,0); },
+  hiddenCount(g){ return g.reduce((s,col)=>s+col.filter(k=>!k.up).length,0); },
+  allUp(g){ return Rules.hiddenCount(g)===0; },
+  visibleSum(g){ return g.reduce((s,col)=>s+col.reduce((t,k)=>t+(k.up?Number(k.v)||0:0),0),0); },
+  totalSum(g){ return g.reduce((s,col)=>s+col.reduce((t,k)=>t+(Number(k.v)||0),0),0); },
+  completeColumns(g){
+    const res=[];
+    g.forEach((col,i)=>{ if(col.length===3 && col.every(k=>k.up && k.v===col[0].v)) res.push(i); });
+    return res;
+  },
+  canDraw(S){ return S.deck.length>0 || S.discard.length>1; },
+  /** zieht vom Stapel, mischt ggf. den Ablagestapel neu; liefert {v, reshuffled} oder null */
+  draw(S){
+    let reshuffled=false;
+    if(!S.deck.length){
+      if(S.discard.length<=1) return null;
+      const top=S.discard.pop();
+      S.deck=Rules.shuffle(S.discard);
+      S.discard=[top];
+      reshuffled=true;
+    }
+    return {v:S.deck.pop(), reshuffled};
+  },
+  roundResult(S){
+    const raw=S.players.map(p=>Rules.totalSum(p.grid));
+    const fin=S.finisher;
+    const fr=raw[fin];
+    const doubled = fr>0 && raw.some((x,i)=>i!==fin && x<=fr);
+    const scores=raw.map((x,i)=> (i===fin && doubled) ? x*2 : x);
+    return {raw, scores, finisher:fin, doubled};
+  }
+};
+
+/* =========================================================
+   2) BOT-KI
+   ========================================================= */
+const AI = {
+  rnd(a){ return a[Math.floor(Math.random()*a.length)]; },
+  positions(g,filter){ const out=[]; g.forEach((col,c)=>col.forEach((k,r)=>{ if(!filter||filter(k)) out.push({c,r,k}); })); return out; },
+  rndPos(g){ return AI.rnd(AI.positions(g)); },
+  setupFlips(g){ const all=Rules.shuffle(AI.positions(g)); return [[all[0].c,all[0].r],[all[1].c,all[1].r]]; },
+
+  /* --- Hilfen Mittel --- */
+  highestUp(g){ let hi=null; AI.positions(g,k=>k.up).forEach(p=>{ if(!hi||p.k.v>hi.k.v) hi=p; }); return hi; },
+  pairSpot(g,v){ // Position, an der v eine Spalte vervollständigt (nur sinnvoll für v>0)
+    if(v<=0) return null;
+    for(let c=0;c<g.length;c++){
+      const col=g[c]; if(col.length!==3) continue;
+      const eq=col.filter(k=>k.up&&k.v===v).length;
+      if(eq===2){ const r=col.findIndex(k=>!(k.up&&k.v===v)); if(r>=0) return {c,r}; }
+    }
+    return null;
+  },
+  medTarget(g,v){
+    const hi=AI.highestUp(g);
+    if(hi && hi.k.v>v) return {c:hi.c,r:hi.r};
+    const hid=AI.positions(g,k=>!k.up);
+    if(hid.length){ const h=AI.rnd(hid); return {c:h.c,r:h.r}; }
+    return hi?{c:hi.c,r:hi.r}:AI.rndPos(g);
+  },
+
+  /* --- Hilfen Schwer --- */
+  pool(S){ // unbekannte Karten (Nachziehstapel + verdeckte Karten)
+    const cnt={}; VALUES.forEach(v=>cnt[v]=DIST[v]);
+    S.players.forEach(p=>p.grid.forEach(col=>col.forEach(k=>{ if(k.up) cnt[k.v]--; })));
+    S.discard.forEach(v=>cnt[v]--);
+    if(S.drawn!==null && S.drawn!==undefined) cnt[S.drawn]--;
+    let total=0,sum=0;
+    VALUES.forEach(v=>{ cnt[v]=Math.max(0,cnt[v]); total+=cnt[v]; sum+=cnt[v]*v; });
+    return {cnt,total,mean: total? sum/total : 4.5};
+  },
+  clone(g){ return g.map(col=>col.map(k=>({v:k.v,up:k.up}))); },
+  removeComplete(g){
+    for(let i=g.length-1;i>=0;i--){ const col=g[i]; if(col.length===3 && col.every(k=>k.up&&k.v===col[0].v)) g.splice(i,1); }
+    return g;
+  },
+  est(g,E,pairW){ // geschätzte Punktzahl, Paare in Spalten werden (bei pairW>0) als Potenzial gutgeschrieben
+    let s=0;
+    for(const col of g){
+      for(const k of col) s += k.up ? k.v : E;
+      if(pairW>0 && col.length===3){
+        const ups=col.filter(k=>k.up).map(k=>k.v);
+        if(ups.length===2 && ups[0]===ups[1] && ups[0]>0) s -= pairW*ups[0];
+        else if(ups.length===3){
+          const [a,b,c]=ups; let x=null;
+          if(a===b&&b!==c) x=a; else if(a===c&&a!==b) x=a; else if(b===c&&a!==b) x=b;
+          if(x!==null && x>0) s -= pairW*0.5*x;
+        }
+      }
+    }
+    return s;
+  },
+  ctx(S,pi){
+    const pool=AI.pool(S);
+    const others=S.players.filter((p,i)=>i!==pi);
+    const danger = S.finisher!==null || others.some(p=>Rules.hiddenCount(p.grid)<=2);
+    return { S, pi, pool, E:pool.mean,
+      pairW: S.finisher!==null ? 0 : (danger?0.15:0.45),   // bremst ab: weniger Spekulation auf Spalten
+      flipBonus: S.finisher!==null ? 0 : (danger?0.1:0.5) };
+  },
+  discPen(ctx,v){ // Nachteil, wenn v auf den Ablagestapel kommt (Gegnerbeobachtung)
+    const S=ctx.S, n=S.players.length, ni=(ctx.pi+1)%n;
+    if(S.finisher!==null && ni===S.finisher) return 0;
+    const next=S.players[ni];
+    let pen=0;
+    for(const col of next.grid){
+      if(col.length!==3) continue;
+      const eq=col.filter(k=>k.up&&k.v===v).length;
+      if(eq===2 && v>0) pen=Math.max(pen, 2+v*1.5);
+    }
+    if(v<=0) pen += (1-v)*0.5; else if(v<=2) pen += 0.3;
+    return pen;
+  },
+  finishAdjScore(ctx,own){ // Strafregel beachten
+    const S=ctx.S; if(S.finisher!==null) return 0;
+    let minOpp=Infinity;
+    S.players.forEach((p,i)=>{ if(i===ctx.pi) return; const e=AI.est(p.grid,ctx.E,0)-1.5; if(e<minOpp) minOpp=e; });
+    if(own <= minOpp-3) return 3 + Math.min(5,(minOpp-own)*0.2);
+    return -(Math.max(own,0)+8);
+  },
+  bestPlace(ctx,v){
+    const g=ctx.S.players[ctx.pi].grid;
+    const base=AI.est(g,ctx.E,ctx.pairW);
+    let best=null;
+    g.forEach((col,c)=>col.forEach((k,r)=>{
+      const g2=AI.clone(g); g2[c][r]={v,up:true}; AI.removeComplete(g2);
+      let u = base - AI.est(g2,ctx.E,ctx.pairW);
+      if(k.up) u -= AI.discPen(ctx,k.v);
+      if(Rules.hiddenCount(g2)===0) u += AI.finishAdjScore(ctx,Rules.totalSum(g2));
+      if(!best || u>best.u+1e-9 || (Math.abs(u-best.u)<1e-9 && Math.random()<0.5)) best={c,r,u};
+    }));
+    return best;
+  },
+  flipOption(ctx,v){
+    const g=ctx.S.players[ctx.pi].grid;
+    const hid=AI.positions(g,k=>!k.up);
+    if(!hid.length) return null;
+    let best=null,bs=-1;
+    hid.forEach(h=>{
+      const col=g[h.c]; const ups=col.filter(k=>k.up).map(k=>k.v);
+      let s=Math.random()*0.5;
+      if(ups.length===2 && ups[0]===ups[1] && ups[0]>0) s+=3; else if(ups.length===1) s+=1;
+      if(s>bs){ bs=s; best=h; }
+    });
+    let u = ctx.flipBonus - AI.discPen(ctx,v);
+    if(hid.length===1) u += AI.finishAdjScore(ctx, Rules.visibleSum(g)+ctx.E);
+    return {c:best.c,r:best.r,u};
+  },
+  deckEU(ctx){
+    const {cnt,total}=ctx.pool; if(!total) return -Infinity;
+    let eu=0;
+    VALUES.forEach(v=>{
+      if(!cnt[v]) return;
+      const a=AI.bestPlace(ctx,v), f=AI.flipOption(ctx,v);
+      eu += cnt[v]/total * Math.max(a?a.u:-Infinity, f?f.u:-Infinity);
+    });
+    return eu;
+  },
+
+  /* --- Öffentliche Entscheidungen --- */
+  chooseSource(S,pi,diff){
+    const g=S.players[pi].grid;
+    const top=S.discard.length?S.discard[S.discard.length-1]:null;
+    if(top===null) return {type:'deck'};
+    if(diff==='hard'){
+      const ctx=AI.ctx(S,pi);
+      const bp=AI.bestPlace(ctx,top);
+      if(bp && bp.u >= AI.deckEU(ctx)) return {type:'discard',c:bp.c,r:bp.r};
+      return {type:'deck'};
+    }
+    if(diff==='medium'){
+      const ps=AI.pairSpot(g,top); if(ps) return {type:'discard',...ps};
+      if(top<=3) return {type:'discard',...AI.medTarget(g,top)};
+      return {type:'deck'};
+    }
+    // leicht
+    if((top<=2 && Math.random()<0.5) || Math.random()<0.12){
+      const t=Math.random()<0.5?AI.medTarget(g,top):AI.rndPos(g);
+      return {type:'discard',c:t.c,r:t.r};
+    }
+    return {type:'deck'};
+  },
+  placeFor(S,pi,diff,v){ // erzwungener Tausch
+    if(diff==='hard'){ const b=AI.bestPlace(AI.ctx(S,pi),v); return {c:b.c,r:b.r}; }
+    return AI.medTarget(S.players[pi].grid,v);
+  },
+  decideDrawn(S,pi,diff,v){
+    const g=S.players[pi].grid;
+    if(diff==='hard'){
+      const ctx=AI.ctx(S,pi);
+      const a=AI.bestPlace(ctx,v), f=AI.flipOption(ctx,v);
+      if(f && (!a || f.u>a.u)) return {type:'flip',c:f.c,r:f.r};
+      return {type:'swap',c:a.c,r:a.r};
+    }
+    if(diff==='easy' && Math.random()<0.6){
+      const hid=AI.positions(g,k=>!k.up);
+      if(hid.length && Math.random()<0.5){ const h=AI.rnd(hid); return {type:'flip',c:h.c,r:h.r}; }
+      const p=AI.rndPos(g); return {type:'swap',c:p.c,r:p.r};
+    }
+    // mittel (und Rest von leicht)
+    const ps=AI.pairSpot(g,v); if(ps) return {type:'swap',...ps};
+    if(v<=4){ const t=AI.medTarget(g,v); return {type:'swap',c:t.c,r:t.r}; }
+    const hi=AI.highestUp(g);
+    if(hi && hi.k.v>v+1) return {type:'swap',c:hi.c,r:hi.r};
+    const hid=AI.positions(g,k=>!k.up);
+    if(hid.length){ const h=AI.rnd(hid); return {type:'flip',c:h.c,r:h.r}; }
+    const t=hi||AI.rndPos(g); return {type:'swap',c:t.c,r:t.r};
+  }
+};
+
+/* =========================================================
+   3) SPIELSTEUERUNG
+   ========================================================= */
+let S=null;            // gesamter Spielzustand (speicherbar)
+let GEN=0;             // Generation zum Abbrechen laufender Bot-Abläufe
+const ABORT={abort:true};
+const UI={busy:false, fx:{}, removing:null};
+const SPEED={slow:1.7,normal:1,fast:0.4,instant:0};
+const SAVE_KEY='skyjo-save-v1';
+const BOT_NAMES=['Bot Anna','Bot Ben','Bot Clara','Bot David','Bot Emma','Bot Felix','Bot Greta'];
+const DIFF_LBL={easy:'Leicht',medium:'Mittel',hard:'Schwer'};
+
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+async function pause(ms){ const g=GEN; await sleep(ms); if(g!==GEN) throw ABORT; }
+const think=(m=1)=>pause(650*m*(SPEED[S.cfg.speed]??1));
+const anim=ms=>pause(S.cfg.speed==='instant'?0:ms);
+function safe(p){ p.catch(e=>{ if(e!==ABORT) console.error(e); }); }
+const fmt=v=> v<0 ? '−'+Math.abs(v) : String(v);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+
+function addLog(text,cls=''){ S.log.unshift({t:text,c:cls}); if(S.log.length>200) S.log.length=200; }
+function save(){ try{ if(S && S.phase!=='gameover') localStorage.setItem(SAVE_KEY,JSON.stringify(S)); }catch(e){} }
+function loadSave(){ try{ const s=JSON.parse(localStorage.getItem(SAVE_KEY)); if(s && Array.isArray(s.players) && s.phase && s.phase!=='gameover') return s; }catch(e){} return null; }
+function clearSave(){ try{ localStorage.removeItem(SAVE_KEY); }catch(e){} }
+
+function startGame(cfg){
+  GEN++;
+  const players=[{name:cfg.name||'Du',human:true,total:0,scores:[],grid:[]}];
+  for(let i=0;i<cfg.bots;i++) players.push({name:BOT_NAMES[i],human:false,total:0,scores:[],grid:[]});
+  S={cfg,players,deck:[],discard:[],round:0,current:0,phase:'setup',sub:'none',drawn:null,drawnFrom:null,
+     flipDrawn:null,finisher:null,lastFinisher:null,humanFlips:0,history:[],log:[]};
+  showScreen('game');
+  newRound();
+}
+
+function newRound(){
+  S.round++; S.finisher=null; S.drawn=null; S.drawnFrom=null; S.sub='none'; S.flipDrawn=null;
+  S.deck=Rules.shuffle(Rules.createDeck()); S.discard=[];
+  S.players.forEach(p=>{
+    p.grid=[];
+    for(let c=0;c<4;c++){ const col=[]; for(let r=0;r<3;r++) col.push({v:S.deck.pop(),up:false}); p.grid.push(col); }
+  });
+  S.discard.push(S.deck.pop());
+  S.phase='setup'; S.humanFlips=0;
+  addLog(`— Runde ${S.round} beginnt —`,'sys');
+  S.players.forEach((p,i)=>{
+    if(p.human) return;
+    AI.setupFlips(p.grid).forEach(([c,r])=>{ p.grid[c][r].up=true; UI.fx[`${i}-${c}-${r}`]='flip'; });
+  });
+  UI.busy=false; hideOverlay();
+  render(); save();
+}
+
+function humanSetupFlip(c,r){
+  const k=S.players[0].grid[c][r];
+  if(k.up || S.humanFlips>=2) return;
+  k.up=true; S.humanFlips++; UI.fx[`0-${c}-${r}`]='flip';
+  if(S.humanFlips>=2){ UI.busy=true; render(); save(); safe(beginPlay()); }
+  else { render(); save(); }
+}
+
+async function beginPlay(){
+  await anim(500);
+  let start;
+  if(S.lastFinisher===null || S.round===1){
+    const sums=S.players.map(p=>Rules.visibleSum(p.grid));
+    const max=Math.max(...sums);
+    const tied=sums.map((s,i)=>s===max?i:-1).filter(i=>i>=0);
+    start=AI.rnd(tied);
+    const p=S.players[start];
+    addLog(p.human?`Du hast mit ${fmt(max)} die höchste Summe und beginnst.`:`${p.name} hat mit ${fmt(max)} die höchste Summe und beginnt.`,'sys');
+  } else {
+    start=S.lastFinisher; const p=S.players[start];
+    addLog(p.human?'Du hast die letzte Runde beendet und beginnst.':`${p.name} hat die letzte Runde beendet und beginnt.`,'sys');
+  }
+  S.current=start; S.phase='play';
+  await runTurn();
+}
+
+async function runTurn(){
+  if(!S || S.phase!=='play') return;
+  const p=S.players[S.current];
+  if(Rules.cardCount(p.grid)===0){ await endTurn(); return; }
+  save();
+  if(p.human){ S.sub='choose'; UI.busy=false; render(); return; }
+  UI.busy=true; S.sub='none'; render();
+  await botTurn(S.current);
+  await endTurn();
+}
+
+function drawCard(){
+  const res=Rules.draw(S);
+  if(!res) return null;
+  if(res.reshuffled) addLog('Der Ablagestapel wird gemischt und bildet den neuen Nachziehstapel.','sys');
+  return res.v;
+}
+
+function performSwap(pi,c,r,src){
+  const p=S.players[pi], old=p.grid[c][r], v=S.drawn;
+  p.grid[c][r]={v,up:true};
+  S.discard.push(old.v); S.drawn=null; S.drawnFrom=null;
+  UI.fx[`${pi}-${c}-${r}`]='swap'; UI.fx.discard='pop';
+  const srcTxt= src==='discard'?'vom Ablagestapel':'vom Nachziehstapel';
+  const oldTxt= old.up?`eine ${fmt(old.v)}`:`eine verdeckte Karte (${fmt(old.v)})`;
+  addLog(p.human?`Du nimmst die ${fmt(v)} ${srcTxt} und tauschst sie gegen ${oldTxt}.`
+                :`${p.name} nimmt die ${fmt(v)} ${srcTxt} und tauscht sie gegen ${oldTxt}.`, p.human?'human':'');
+}
+
+function performBotFlip(pi,c,r){
+  const p=S.players[pi], v=S.drawn, k=p.grid[c][r];
+  S.discard.push(v); S.drawn=null; S.drawnFrom=null;
+  k.up=true; UI.fx[`${pi}-${c}-${r}`]='flip'; UI.fx.discard='pop';
+  addLog(`${p.name} zieht eine ${fmt(v)}, wirft sie ab und deckt eine ${fmt(k.v)} auf.`);
+}
+
+async function botTurn(pi){
+  const diff=S.cfg.diff;
+  await think(1);
+  const top=S.discard.length?S.discard[S.discard.length-1]:null;
+  let dec=AI.chooseSource(S,pi,diff);
+  if(dec.type==='discard' && top===null) dec={type:'deck'};
+  if(dec.type==='deck' && !Rules.canDraw(S) && top!==null){ dec={type:'discard',...AI.placeFor(S,pi,diff,top)}; }
+  if(dec.type==='discard'){
+    S.drawn=S.discard.pop(); S.drawnFrom='discard'; UI.fx.drawn='draw'; render();
+    await think(0.9);
+    performSwap(pi,dec.c,dec.r,'discard');
+  } else {
+    const v=drawCard();
+    if(v===null){ addLog(`${S.players[pi].name} kann nicht ziehen und setzt aus.`,'sys'); return; }
+    S.drawn=v; S.drawnFrom='deck'; UI.fx.drawn='draw'; render();
+    await think(0.9);
+    const d=AI.decideDrawn(S,pi,diff,v);
+    if(d.type==='flip' && !S.players[pi].grid[d.c][d.r].up) performBotFlip(pi,d.c,d.r);
+    else performSwap(pi,d.c,d.r,'deck');
+  }
+  render();
+  await anim(450);
+}
+
+async function resolveColumns(pi){
+  const p=S.players[pi];
+  let cols=Rules.completeColumns(p.grid);
+  while(cols.length){
+    UI.removing={pi,cols:[...cols]}; render();
+    await anim(560);
+    cols.sort((a,b)=>b-a).forEach(c=>{
+      const col=p.grid.splice(c,1)[0];
+      col.forEach(k=>S.discard.push(k.v));
+      addLog(p.human?`Du legst eine Spalte aus drei ${fmt(col[0].v)} ab.`:`${p.name} legt eine Spalte aus drei ${fmt(col[0].v)} ab.`,'sys');
+    });
+    UI.removing=null; UI.fx.discard='pop'; render();
+    cols=Rules.completeColumns(p.grid);
+  }
+}
+
+async function endTurn(){
+  const pi=S.current, p=S.players[pi];
+  await resolveColumns(pi);
+  if(S.finisher===null && Rules.allUp(p.grid)){
+    S.finisher=pi;
+    const msg=p.human?'Du hast alle Karten aufgedeckt! Jeder andere hat noch genau einen Zug.'
+                     :`${p.name} hat alle Karten aufgedeckt! Jeder andere hat noch genau einen Zug.`;
+    addLog(msg,'warn'); toast('Letzte Runde! '+msg);
+  }
+  S.current=(pi+1)%S.players.length;
+  if(S.finisher!==null && S.current===S.finisher){ render(); await anim(400); await endRound(); return; }
+  render();
+  if(!S.players[S.current].human) await think(0.4);
+  await runTurn();
+}
+
+async function endRound(){
+  S.phase='reveal'; UI.busy=true; S.sub='none';
+  addLog('Runde beendet – alle verdeckten Karten werden aufgedeckt.','sys');
+  S.players.forEach((p,i)=>p.grid.forEach((col,c)=>col.forEach((k,r)=>{ if(!k.up){ k.up=true; UI.fx[`${i}-${c}-${r}`]='flip'; } })));
+  render(); await anim(900);
+  for(let i=0;i<S.players.length;i++) await resolveColumns(i);
+  const res=Rules.roundResult(S);
+  S.players.forEach((p,i)=>{ p.scores.push(res.scores[i]); p.total=(Number(p.total)||0)+res.scores[i]; });
+  S.history.push({round:S.round,...res});
+  S.lastFinisher=res.finisher;
+  if(res.doubled){ const f=S.players[res.finisher]; addLog(`${f.human?'Deine':f.name+'s'} Punkte werden verdoppelt (${fmt(res.raw[res.finisher])} → ${fmt(res.scores[res.finisher])}).`,'warn'); }
+  const over=S.players.some(p=>p.total>=100);
+  S.phase= over?'gameover':'roundEnd';
+  if(over) clearSave(); else save();
+  render(); showRoundOverlay();
+}
+
+/* ---------- Eingaben des Menschen ---------- */
+const humanCanAct=()=> S && S.phase==='play' && S.players[S.current].human && !UI.busy;
+
+function onDeckClick(){
+  if(!humanCanAct() || S.sub!=='choose') return;
+  const v=drawCard();
+  if(v===null){ setHint('Der Nachziehstapel ist leer – nimm die Karte vom Ablagestapel.'); return; }
+  S.drawn=v; S.drawnFrom='deck'; S.sub='hold'; UI.fx.drawn='draw'; render();
+}
+function onDiscardClick(){
+  if(!humanCanAct()) return;
+  if(S.sub==='choose'){
+    if(!S.discard.length) return;
+    S.drawn=S.discard.pop(); S.drawnFrom='discard'; S.sub='hold'; UI.fx.drawn='draw'; render();
+  } else if(S.sub==='hold' && S.drawnFrom==='discard'){
+    S.discard.push(S.drawn); S.drawn=null; S.drawnFrom=null; S.sub='choose'; UI.fx.discard='pop'; render();
+  } else if(S.sub==='hold' && S.drawnFrom==='deck'){ onDiscardFlip(); }
+}
+function onDiscardFlip(){
+  if(!humanCanAct() || S.sub!=='hold' || S.drawnFrom!=='deck') return;
+  if(Rules.hiddenCount(S.players[0].grid)===0) return;
+  S.flipDrawn=S.drawn; S.discard.push(S.drawn); S.drawn=null; S.drawnFrom=null; S.sub='flip';
+  UI.fx.discard='pop'; render();
+}
+function onMyCard(c,r){
+  if(!S) return;
+  const k=S.players[0].grid[c] && S.players[0].grid[c][r]; if(!k) return;
+  if(S.phase==='setup'){ if(!UI.busy) humanSetupFlip(c,r); return; }
+  if(!humanCanAct()) return;
+  if(S.sub==='hold'){
+    UI.busy=true; performSwap(0,c,r,S.drawnFrom); S.sub='none'; render();
+    safe((async()=>{ await anim(450); await endTurn(); })());
+  } else if(S.sub==='flip' && !k.up){
+    UI.busy=true; k.up=true; UI.fx[`0-${c}-${r}`]='flip';
+    addLog(`Du wirfst die ${fmt(S.flipDrawn)} ab und deckst eine ${fmt(k.v)} auf.`,'human');
+    S.flipDrawn=null; S.sub='none'; render();
+    safe((async()=>{ await anim(450); await endTurn(); })());
+  }
+}
+
+/* =========================================================
+   4) DARSTELLUNG
+   ========================================================= */
+const $=id=>document.getElementById(id);
+const colorClass=v=> v<0?'c-neg':v===0?'c-zero':v<=4?'c-low':v<=8?'c-mid':'c-high';
+
+function cardHTML(k,key,extra='',attrs=''){
+  const fx=key&&UI.fx[key]?' fx-'+UI.fx[key]:'';
+  if(!k) return `<div class="card empty ${extra}" ${attrs}></div>`;
+  if(!k.up) return `<div class="card back${fx} ${extra}" ${attrs}><span class="logo">SKYJO</span></div>`;
+  const t=fmt(k.v);
+  return `<div class="card ${colorClass(k.v)}${fx} ${extra}" ${attrs}><span class="corner">${t}</span><span>${t}</span><span class="corner br">${t}</span></div>`;
+}
+function myClickable(k){
+  if(!S) return false;
+  if(S.phase==='setup') return !UI.busy && S.humanFlips<2 && !k.up;
+  if(!humanCanAct()) return false;
+  return S.sub==='hold' || (S.sub==='flip' && !k.up);
+}
+function gridHTML(pi,isMe){
+  const p=S.players[pi];
+  if(!p.grid.length) return '<div class="grid-empty">Alle Spalten abgelegt</div>';
+  let h='<div class="grid">';
+  p.grid.forEach((col,c)=>col.forEach((k,r)=>{
+    let extra='', attrs='';
+    if(UI.removing && UI.removing.pi===pi && UI.removing.cols.includes(c)) extra+=' removing';
+    if(isMe){
+      const cl=myClickable(k);
+      if(cl){ extra+=' clickable selectable'; attrs=`data-act="mycard" data-c="${c}" data-r="${r}" tabindex="0" role="button" aria-label="${k.up?'Karte '+fmt(k.v):'verdeckte Karte'}"`; }
+    }
+    h+=cardHTML(k,`${pi}-${c}-${r}`,extra,attrs);
+  }));
+  return h+'</div>';
+}
+function playerHead(p,i){
+  const turn = S.phase==='play' && S.current===i;
+  const fin = S.finisher===i;
+  return `<div class="phead">${esc(p.name)}${turn?'<span class="badge turn">am Zug</span>':''}${fin?'<span class="badge">🏁 beendet</span>':''}</div>
+          <div class="pstats">Sichtbar: ${fmt(Rules.visibleSum(p.grid))} · Gesamt: ${fmt(Number(p.total)||0)}</div>`;
+}
+
+function render(){
+  if(!S) return;
+  $('roundInfo').textContent=`Runde ${S.round} · ${DIFF_LBL[S.cfg.diff]||''}`;
+  $('speedSel').value=S.cfg.speed;
+
+  // Gegner
+  let oh='';
+  S.players.forEach((p,i)=>{ if(p.human) return;
+    const active=S.phase==='play'&&S.current===i;
+    oh+=`<div class="panel opp ${active?'active':''}">${playerHead(p,i)}${gridHTML(i,false)}</div>`;
+  });
+  $('opponents').innerHTML=oh;
+
+  // Eigenes Feld
+  const me=S.players[0];
+  const meActive=(S.phase==='play'&&S.current===0)||(S.phase==='setup'&&S.humanFlips<2);
+  $('mePanel').className='panel me'+(meActive?' active':'');
+  $('mePanel').innerHTML=playerHead(me,0)+gridHTML(0,true);
+
+  // Stapel
+  const canDeck=humanCanAct()&&S.sub==='choose'&&Rules.canDraw(S);
+  $('deckSlot').innerHTML = (S.deck.length||S.discard.length>1)
+    ? cardHTML({up:false},null, canDeck?'clickable selectable':'', canDeck?'data-act="deck" tabindex="0" role="button" aria-label="Nachziehstapel"':'')
+    : cardHTML(null);
+  $('deckCount').textContent=`${S.deck.length} Karten`;
+  const top=S.discard.length?S.discard[S.discard.length-1]:null;
+  const canDisc=humanCanAct() && ((S.sub==='choose'&&top!==null) || S.sub==='hold');
+  $('discardSlot').innerHTML = top!==null
+    ? cardHTML({v:top,up:true},'discard', canDisc?'clickable selectable':'', canDisc?'data-act="discard" tabindex="0" role="button" aria-label="Ablagestapel"':'')
+    : cardHTML(null,null,'', canDisc?'data-act="discard"':'');
+  $('drawnSlot').innerHTML = S.drawn!==null&&S.drawn!==undefined ? cardHTML({v:S.drawn,up:true},'drawn') : cardHTML(null);
+
+  // Hinweise
+  $('finalBanner').classList.toggle('hidden', !(S.finisher!==null && S.phase==='play'));
+  const btn=$('btnDiscardFlip');
+  btn.disabled=!(humanCanAct()&&S.sub==='hold'&&S.drawnFrom==='deck'&&Rules.hiddenCount(me.grid)>0);
+  setHint(hintText());
+
+  // Seitenleiste
+  $('scoreList').innerHTML=S.players.map((p,i)=>`<li class="${S.phase==='play'&&S.current===i?'active':''}"><span>${esc(p.name)}</span><span>${fmt(Number(p.total)||0)}</span></li>`).join('');
+  $('log').innerHTML=S.log.slice(0,120).map(l=>`<li class="${l.c}">${esc(l.t)}</li>`).join('');
+
+  UI.fx={};
+}
+function hintText(){
+  if(S.phase==='setup') return S.humanFlips<2 ? `Decke ${2-S.humanFlips} ${S.humanFlips===1?'weitere Karte':'Karten'} deiner Wahl auf.` : 'Startspieler wird ermittelt …';
+  if(S.phase==='reveal') return 'Runde beendet – Karten werden aufgedeckt …';
+  if(S.phase==='roundEnd'||S.phase==='gameover') return 'Rundenauswertung';
+  const p=S.players[S.current];
+  if(!p.human) return `${p.name} ist am Zug …`;
+  const top=S.discard.length?S.discard[S.discard.length-1]:null;
+  switch(S.sub){
+    case 'choose': return top!==null?`Du bist dran: Ziehe vom Nachziehstapel oder nimm die ${fmt(top)} vom Ablagestapel.`:'Du bist dran: Ziehe vom Nachziehstapel.';
+    case 'hold': return S.drawnFrom==='discard'
+      ? `Tausche die ${fmt(S.drawn)} gegen eine deiner Karten. (Ablagestapel erneut anklicken = zurücklegen)`
+      : `Tausche die ${fmt(S.drawn)} gegen eine deiner Karten – oder „Abwerfen & aufdecken“.`;
+    case 'flip': return 'Wähle eine verdeckte Karte zum Aufdecken.';
+    default: return '';
+  }
+}
+function setHint(t){ const h=$('hint'); if(h.textContent!==t) h.textContent=t; }
+function toast(msg){ const d=document.createElement('div'); d.className='toast'; d.textContent=msg; document.body.appendChild(d); setTimeout(()=>d.remove(),2700); }
+
+function showScreen(which){
+  $('menuScreen').classList.toggle('hidden',which!=='menu');
+  $('gameScreen').classList.toggle('hidden',which!=='game');
+  $('btnScores').classList.toggle('hidden',which!=='game');
+  $('btnMenu').classList.toggle('hidden',which!=='game');
+  if(which==='menu'){ $('roundInfo').textContent=''; $('btnResume').classList.toggle('hidden',!loadSave()); hideOverlay(); }
+}
+function showOverlay(html){ $('modal').innerHTML=html; $('overlay').classList.remove('hidden'); $('btnBackToResult').classList.add('hidden'); }
+function hideOverlay(){ $('overlay').classList.add('hidden'); $('btnBackToResult').classList.add('hidden'); }
+
+function showRoundOverlay(){
+  const h=S.history[S.history.length-1]; if(!h) return;
+  const over=S.phase==='gameover';
+  let rows=S.players.map((p,i)=>{
+    const fin=i===h.finisher, dbl=fin&&h.doubled;
+    return `<tr><td>${esc(p.name)} ${fin?'🏁':''}</td><td>${fmt(h.raw[i])}</td><td class="${dbl?'dbl':''}">${fmt(h.scores[i])}${dbl?' (×2)':''}</td><td><b>${fmt(p.total)}</b></td></tr>`;
+  }).join('');
+  const f=S.players[h.finisher];
+  const note=h.doubled
+    ? `<p class="note"><span class="dbl">Strafregel:</span> ${esc(f.name)} hat die Runde beendet, hatte aber nicht allein die niedrigste Punktzahl – die Punkte wurden verdoppelt (${fmt(h.raw[h.finisher])} → ${fmt(h.scores[h.finisher])}).</p>`
+    : `<p class="note">🏁 ${esc(f.name)} hat die Runde beendet.</p>`;
+  showOverlay(`<h2>Runde ${h.round} – Auswertung</h2>
+    <div class="scrollx"><table class="st"><thead><tr><th>Spieler</th><th>Karten</th><th>Rundenpunkte</th><th>Gesamt</th></tr></thead><tbody>${rows}</tbody></table></div>
+    ${note}${over?'<p class="note"><b>Jemand hat 100 Punkte erreicht – das Spiel ist vorbei!</b></p>':''}
+    <div class="actions"><button type="button" class="secondary" data-act="peek">Spielfeld ansehen</button>
+    <button type="button" data-act="${over?'toEnd':'nextRound'}">${over?'Zum Ergebnis':'Nächste Runde'}</button></div>`);
+}
+function showEndScreen(){
+  const order=S.players.map((p,i)=>({p,i})).sort((a,b)=>a.p.total-b.p.total);
+  let rank=0,last=null;
+  const items=order.map((o,idx)=>{ if(o.p.total!==last){ rank=idx+1; last=o.p.total; }
+    const medal=rank===1?'🥇':rank===2?'🥈':rank===3?'🥉':`${rank}.`;
+    return `<li>${medal} <b>${esc(o.p.name)}</b> – ${fmt(o.p.total)} Punkte</li>`; }).join('');
+  const winners=order.filter(o=>o.p.total===order[0].p.total);
+  const title=winners.some(w=>w.p.human)?(winners.length>1?'🎉 Unentschieden – du bist ganz vorn dabei!':'🎉 Du hast gewonnen!'):`${esc(winners.map(w=>w.p.name).join(' & '))} ${winners.length>1?'gewinnen':'gewinnt'}!`;
+  showOverlay(`<h2>${title}</h2><ol class="rank" style="list-style:none;padding:0">${items}</ol>
+    ${scoreTableHTML()}
+    <div class="actions"><button type="button" class="secondary" data-act="toMenu">Menü</button><button type="button" data-act="again">Neues Spiel</button></div>`);
+}
+function scoreTableHTML(){
+  const head=S.players.map(p=>`<th>${esc(p.name)}</th>`).join('');
+  const rows=S.history.map(h=>`<tr><td>Runde ${h.round}</td>${S.players.map((p,i)=>{
+      const dbl=h.doubled&&i===h.finisher;
+      return `<td class="${dbl?'dbl':''}">${fmt(h.scores[i])}${i===h.finisher?' 🏁':''}${dbl?' ×2':''}</td>`; }).join('')}</tr>`).join('');
+  const tot=`<tr class="total"><td>Gesamt</td>${S.players.map(p=>`<td>${fmt(p.total)}</td>`).join('')}</tr>`;
+  return `<div class="scrollx"><table class="st"><thead><tr><th></th>${head}</tr></thead><tbody>${rows||'<tr><td colspan="99">Noch keine Runde gewertet.</td></tr>'}${tot}</tbody></table></div>`;
+}
+function showScoreModal(){
+  if(!S) return;
+  showOverlay(`<h2>Punktetabelle</h2>${scoreTableHTML()}<p class="note">🏁 = Runde beendet · ×2 = Strafregel angewendet</p><div class="actions"><button type="button" data-act="closeModal">Schließen</button></div>`);
+}
+
+/* ---------- Theme ---------- */
+function applyTheme(t){ if(t) document.documentElement.setAttribute('data-theme',t); else document.documentElement.removeAttribute('data-theme'); }
+function toggleTheme(){
+  const cur=document.documentElement.getAttribute('data-theme') || (matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light');
+  const next=cur==='dark'?'light':'dark'; applyTheme(next);
+  try{ localStorage.setItem('skyjo-theme',next); }catch(e){}
+}
+
+/* ---------- Fortsetzen ---------- */
+function resume(){
+  const s=loadSave(); if(!s) return;
+  GEN++; S=s; UI.busy=false; UI.fx={}; UI.removing=null;
+  if(S.drawn!==null && S.drawn!==undefined){ if(S.drawnFrom==='discard') S.discard.push(S.drawn); else S.deck.push(S.drawn); }
+  S.drawn=null; S.drawnFrom=null; S.flipDrawn=null;
+  showScreen('game');
+  addLog('Spielstand geladen.','sys');
+  if(S.phase==='setup'){ render(); if(S.humanFlips>=2){ UI.busy=true; safe(beginPlay()); } }
+  else if(S.phase==='play'){ safe(runTurn()); }
+  else if(S.phase==='reveal'){ S.phase='play'; safe(endRound()); }
+  else if(S.phase==='roundEnd'){ render(); showRoundOverlay(); }
+}
+
+/* ---------- Events ---------- */
+function readCfg(){
+  const bots=Math.min(7,Math.max(1,parseInt($('inBots').value,10)||2));
+  const diff=['easy','medium','hard'].includes($('inDiff').value)?$('inDiff').value:'medium';
+  const speed=SPEED[$('inSpeed').value]!==undefined?$('inSpeed').value:'normal';
+  const name=($('inName').value||'').trim().slice(0,16)||'Du';
+  return {bots,diff,speed,name};
+}
+function handleAct(act,el){
+  switch(act){
+    case 'deck': onDeckClick(); break;
+    case 'discard': onDiscardClick(); break;
+    case 'mycard': onMyCard(+el.dataset.c,+el.dataset.r); break;
+    case 'nextRound': hideOverlay(); newRound(); break;
+    case 'toEnd': showEndScreen(); break;
+    case 'peek': $('overlay').classList.add('hidden'); $('btnBackToResult').classList.remove('hidden'); break;
+    case 'closeModal': hideOverlay(); if(S && (S.phase==='roundEnd')) showRoundOverlay(); break;
+    case 'again': clearSave(); startGame(S.cfg); break;
+    case 'toMenu': GEN++; S=null; showScreen('menu'); break;
+  }
+}
+document.addEventListener('click',e=>{
+  const el=e.target.closest('[data-act]'); if(!el) return;
+  handleAct(el.dataset.act,el);
+});
+document.addEventListener('keydown',e=>{
+  if(e.key!=='Enter' && e.key!==' ') return;
+  const el=e.target.closest && e.target.closest('.card[data-act]'); if(!el) return;
+  e.preventDefault(); handleAct(el.dataset.act,el);
+});
+$('overlay').addEventListener('click',e=>{ if(e.target.id==='overlay' && S && S.phase==='play') hideOverlay(); });
+$('btnDiscardFlip').addEventListener('click',onDiscardFlip);
+$('btnStart').addEventListener('click',()=>startGame(readCfg()));
+$('btnResume').addEventListener('click',resume);
+$('btnScores').addEventListener('click',showScoreModal);
+$('btnTheme').addEventListener('click',toggleTheme);
+$('btnBackToResult').addEventListener('click',()=>{ if(S && S.phase==='gameover' && $('modal').innerHTML.includes('Neues Spiel')) { $('overlay').classList.remove('hidden'); $('btnBackToResult').classList.add('hidden'); } else showRoundOverlay(); });
+$('btnMenu').addEventListener('click',()=>{
+  if(!S) return;
+  if(!confirm('Zurück zum Menü? Der Spielstand vom Beginn des aktuellen Zugs bleibt gespeichert.')) return;
+  GEN++; S=null; UI.busy=false; showScreen('menu');
+});
+$('speedSel').addEventListener('change',e=>{ if(S){ S.cfg.speed=e.target.value; save(); } $('inSpeed').value=e.target.value; });
+
+(function init(){
+  try{ const t=localStorage.getItem('skyjo-theme'); if(t) applyTheme(t); }catch(e){}
+  showScreen('menu');
+})();
+</script>
+</body>
+</html>
