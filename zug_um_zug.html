@@ -1,0 +1,670 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="theme-color" content="#ffffff">
+<title>Zug um Zug Deutschland – gegen den Computer</title>
+<style>
+/* Schritt 1: bewusst schlichtes, funktionales Layout (Design folgt in Schritt 2) */
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Arial,sans-serif;background:#f3f3f3;color:#222;
+  min-height:100vh;min-height:100dvh;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+  touch-action:manipulation;-webkit-tap-highlight-color:transparent}
+button,select,input{font:inherit;touch-action:manipulation}
+button{min-height:44px;min-width:44px;padding:.4rem .8rem;border:1px solid #999;border-radius:8px;background:#fff;cursor:pointer}
+button.pri{background:#2b6fd6;color:#fff;border-color:#2b6fd6}
+button:disabled{opacity:.45;cursor:not-allowed}
+select,input{min-height:44px;font-size:16px;padding:.3rem .5rem;border:1px solid #999;border-radius:8px;background:#fff}
+.hidden{display:none!important}
+header{display:flex;gap:.4rem;align-items:center;flex-wrap:wrap;padding:.4rem .6rem;background:#fff;border-bottom:1px solid #ccc}
+header h1{font-size:1.1rem;margin:0}
+#info{color:#555;font-size:.9rem}
+.sp{flex:1}
+#menu{max-width:520px;margin:1rem auto;background:#fff;border:1px solid #ccc;border-radius:12px;padding:1rem}
+.row{display:flex;justify-content:space-between;align-items:center;gap:.6rem;margin:.5rem 0}
+#game{display:grid;grid-template-columns:minmax(0,1fr) 330px;gap:.5rem;padding:.5rem;max-width:1400px;margin:0 auto}
+@media(max-width:900px){#game{grid-template-columns:1fr}}
+#mapwrap{background:#fff;border:1px solid #ccc;border-radius:10px;overflow:hidden}
+#map{display:block;width:100%;height:auto;max-height:82vh;max-height:82dvh;-webkit-user-select:none;user-select:none}
+.route{cursor:pointer}
+.route.can .hit{stroke:rgba(43,111,214,.25)}
+.side{display:flex;flex-direction:column;gap:.5rem;min-width:0}
+.box{background:#fff;border:1px solid #ccc;border-radius:10px;padding:.5rem .6rem}
+.box h3{margin:.1rem 0 .4rem;font-size:.95rem}
+#hint{font-weight:700;min-height:1.3em}
+.cards{display:flex;flex-wrap:wrap;gap:.3rem}
+.cc{min-width:52px;min-height:52px;border-radius:8px;border:2px solid #555;display:flex;flex-direction:column;align-items:center;justify-content:center;font-size:.72rem;font-weight:700;padding:2px}
+.cc b{font-size:1.1rem}
+.cc.dark{color:#fff}
+button.cc{padding:2px}
+.tk{display:flex;justify-content:space-between;gap:.4rem;padding:.25rem .2rem;border-bottom:1px solid #eee;font-size:.88rem}
+.tk.ok{color:#1d7a3a;font-weight:700}
+.pl{display:grid;grid-template-columns:14px 1fr auto;gap:.4rem;align-items:center;padding:.25rem .2rem;font-size:.88rem;border-radius:6px}
+.pl.turn{background:#fff3c4}
+.dot{width:14px;height:14px;border-radius:50%;border:1px solid #333}
+#log{list-style:none;margin:0;padding:0;max-height:30vh;overflow:auto;font-size:.8rem;-webkit-overflow-scrolling:touch}
+#log li{padding:.2rem 0;border-bottom:1px solid #eee}
+#log li.warn{color:#b3261e;font-weight:700}#log li.me{color:#1d7a3a}#log li.sys{color:#2b6fd6}
+.overlay{position:fixed;inset:0;background:rgba(0,0,0,.5);display:flex;align-items:center;justify-content:center;z-index:50;padding:.6rem}
+.modal{background:#fff;border-radius:12px;padding:1rem;max-width:560px;width:100%;max-height:92vh;overflow:auto}
+.modal h2{margin-top:0;font-size:1.15rem}
+.actions{display:flex;gap:.5rem;justify-content:flex-end;flex-wrap:wrap;margin-top:.8rem}
+.opt{display:flex;align-items:center;gap:.6rem;padding:.5rem;border:1px solid #ccc;border-radius:8px;margin:.35rem 0;min-height:48px}
+.opt input{width:24px;height:24px}
+table{border-collapse:collapse;width:100%;font-size:.82rem}
+@media(max-width:600px){th,td{padding:.3rem .2rem}}
+th,td{padding:.35rem .4rem;border-bottom:1px solid #ddd;text-align:right}
+th:first-child,td:first-child{text-align:left}
+.toast{position:fixed;left:50%;top:4.5rem;transform:translateX(-50%);background:#333;color:#fff;padding:.55rem .9rem;border-radius:10px;z-index:60;max-width:92vw;text-align:center}
+</style>
+</head>
+<body>
+<header>
+  <h1>Zug um Zug · Deutschland</h1><span id="info"></span><span class="sp"></span>
+  <button id="bRules">Regeln</button><button id="bMenu" class="hidden">Menü</button>
+</header>
+<section id="menu">
+  <h2 style="margin-top:0">Neues Spiel</h2>
+  <div class="row"><label for="mName">Dein Name</label><input id="mName" value="Du" maxlength="14"></div>
+  <div class="row"><label for="mBots">Computergegner</label><select id="mBots"><option>1</option><option selected>2</option><option>3</option><option>4</option></select></div>
+  <div class="row"><label for="mLv">Stärke</label><select id="mLv"><option value="easy">Leicht</option><option value="medium">Mittel</option><option value="hard" selected>Schwer</option></select></div>
+  <div class="row"><label for="mSpeed">Bot-Tempo</label><select id="mSpeed"><option value="900">Langsam</option><option value="500" selected>Normal</option><option value="200">Schnell</option><option value="0">Sofort</option></select></div>
+  <div class="actions" style="justify-content:flex-start"><button class="pri" id="bStart">Spiel starten</button><button id="bResume" class="hidden">Spiel fortsetzen</button></div>
+</section>
+<div id="game" class="hidden">
+  <div id="mapwrap"><svg id="map" viewBox="0 0 1100 1320" aria-label="Spielplan"></svg></div>
+  <div class="side">
+    <div class="box"><div id="hint" aria-live="polite"></div>
+      <h3 style="margin-top:.5rem">Offene Karten</h3><div class="cards" id="face"></div>
+      <div class="actions" style="justify-content:flex-start"><button id="bDeck">Verdeckt ziehen</button><button id="bTix">Zielkarten ziehen</button></div></div>
+    <div class="box"><h3>Deine Hand</h3><div class="cards" id="hand"></div></div>
+    <div class="box"><h3>Deine Ziele</h3><div id="tix"></div></div>
+    <div class="box"><h3>Spieler</h3><div id="players"></div></div>
+    <div class="box"><h3>Protokoll</h3><ul id="log"></ul></div>
+  </div>
+</div>
+<div id="overlay" class="overlay hidden"><div class="modal" id="modal"></div></div>
+<script>
+'use strict';
+/* =========================================================
+   1) DATEN – eigene Deutschlandkarte
+   ========================================================= */
+var COLORS=['R','B','G','Y','K','W','O','P'];
+var CNAME={R:'Rot',B:'Blau',G:'Grün',Y:'Gelb',K:'Schwarz',W:'Weiß',O:'Orange',P:'Lila',X:'Grau',L:'Lok'};
+var CHEX={R:'#d7263d',B:'#2b6fd6',G:'#2e9d4a',Y:'#f2c200',K:'#2a2a2a',W:'#f2f2f2',O:'#f08a00',P:'#8a3fc9',X:'#a3a3a3',L:'#c9a227'};
+var CITIES={
+  Kiel:[520,80,'Kiel'],Luebeck:[610,150,'Lübeck'],Rostock:[770,110,'Rostock'],Hamburg:[530,230,'Hamburg'],Bremen:[390,280,'Bremen'],
+  Emden:[200,250,'Emden'],Osnabrueck:[330,430,'Osnabrück'],Hannover:[540,410,'Hannover'],Braunschweig:[650,430,'Braunschweig'],
+  Magdeburg:[780,450,'Magdeburg'],Berlin:[930,370,'Berlin'],Cottbus:[1040,520,'Cottbus'],Muenster:[250,500,'Münster'],
+  Dortmund:[310,590,'Dortmund'],Essen:[200,600,'Essen'],Duesseldorf:[170,690,'Düsseldorf'],Koeln:[210,770,'Köln'],
+  Kassel:[510,610,'Kassel'],Leipzig:[850,600,'Leipzig'],Dresden:[1000,660,'Dresden'],Chemnitz:[900,720,'Chemnitz'],
+  Erfurt:[680,700,'Erfurt'],Koblenz:[260,870,'Koblenz'],Frankfurt:[430,860,'Frankfurt'],Saarbruecken:[170,1010,'Saarbrücken'],
+  Mannheim:[380,990,'Mannheim'],Wuerzburg:[580,920,'Würzburg'],Nuernberg:[720,990,'Nürnberg'],Regensburg:[850,1070,'Regensburg'],
+  Passau:[980,1160,'Passau'],Stuttgart:[460,1110,'Stuttgart'],Ulm:[580,1170,'Ulm'],Augsburg:[690,1170,'Augsburg'],
+  Muenchen:[790,1230,'München'],Freiburg:[300,1230,'Freiburg'],Konstanz:[450,1275,'Konstanz']
+};
+var ROUTE_DEF=[
+ ['Kiel','Luebeck','Y'],['Kiel','Hamburg','R'],['Kiel','Hamburg','B'],['Luebeck','Hamburg','X'],['Luebeck','Rostock','O'],
+ ['Rostock','Berlin','G'],['Rostock','Hamburg','K'],['Luebeck','Berlin','P'],['Rostock','Magdeburg','X'],
+ ['Hamburg','Bremen','W'],['Hamburg','Bremen','P'],['Bremen','Emden','G'],['Emden','Osnabrueck','R'],['Emden','Muenster','X'],
+ ['Bremen','Osnabrueck','Y'],['Bremen','Hannover','O'],['Hamburg','Hannover','K'],['Hamburg','Hannover','Y'],
+ ['Hamburg','Berlin','R'],['Hamburg','Berlin','W'],['Osnabrueck','Muenster','B'],['Osnabrueck','Hannover','X'],
+ ['Hannover','Braunschweig','G'],['Hannover','Braunschweig','X'],['Braunschweig','Magdeburg','P'],['Magdeburg','Berlin','B'],
+ ['Magdeburg','Berlin','O'],['Hannover','Kassel','R'],['Braunschweig','Kassel','W'],['Magdeburg','Leipzig','Y'],
+ ['Magdeburg','Erfurt','X'],['Berlin','Leipzig','K'],['Berlin','Leipzig','G'],['Berlin','Cottbus','Y'],['Cottbus','Dresden','R'],
+ ['Berlin','Dresden','P'],['Leipzig','Dresden','W'],['Leipzig','Dresden','B'],['Leipzig','Chemnitz','O'],['Dresden','Chemnitz','X'],
+ ['Leipzig','Erfurt','R'],['Chemnitz','Erfurt','K'],['Chemnitz','Regensburg','G'],['Leipzig','Kassel','X'],
+ ['Muenster','Dortmund','K'],['Muenster','Dortmund','R'],['Muenster','Essen','W'],['Dortmund','Essen','X'],
+ ['Essen','Duesseldorf','Y'],['Essen','Duesseldorf','B'],['Duesseldorf','Koeln','G'],['Duesseldorf','Koeln','O'],
+ ['Dortmund','Koeln','P'],['Dortmund','Kassel','Y'],['Kassel','Erfurt','B'],['Kassel','Frankfurt','G'],['Kassel','Wuerzburg','X'],
+ ['Koeln','Koblenz','W'],['Koeln','Koblenz','K'],['Koeln','Frankfurt','R'],['Koblenz','Frankfurt','X'],['Koblenz','Saarbruecken','O'],
+ ['Saarbruecken','Mannheim','P'],['Mannheim','Frankfurt','B'],['Mannheim','Frankfurt','Y'],['Mannheim','Stuttgart','R'],
+ ['Mannheim','Stuttgart','W'],['Saarbruecken','Freiburg','G'],['Freiburg','Stuttgart','K'],['Freiburg','Konstanz','X'],
+ ['Konstanz','Ulm','Y'],['Konstanz','Stuttgart','P'],['Frankfurt','Wuerzburg','O'],['Frankfurt','Wuerzburg','K'],['Erfurt','Wuerzburg','P'],
+ ['Erfurt','Nuernberg','W'],['Wuerzburg','Nuernberg','G'],['Wuerzburg','Stuttgart','X'],['Stuttgart','Ulm','B'],['Stuttgart','Ulm','O'],
+ ['Ulm','Augsburg','G'],['Augsburg','Muenchen','R'],['Augsburg','Muenchen','P'],['Nuernberg','Augsburg','Y'],
+ ['Nuernberg','Muenchen','K'],['Nuernberg','Regensburg','O'],['Regensburg','Muenchen','B'],['Regensburg','Passau','W'],
+ ['Passau','Muenchen','X'],['Chemnitz','Nuernberg','X']
+];
+var TICKET_DEF=[
+ ['Kiel','Muenchen'],['Hamburg','Muenchen'],['Rostock','Freiburg'],['Emden','Dresden'],['Berlin','Koeln'],['Berlin','Muenchen'],
+ ['Berlin','Stuttgart'],['Hamburg','Frankfurt'],['Bremen','Leipzig'],['Kiel','Dortmund'],['Luebeck','Kassel'],['Rostock','Magdeburg'],
+ ['Hannover','Nuernberg'],['Essen','Erfurt'],['Duesseldorf','Hannover'],['Koeln','Wuerzburg'],['Muenster','Mannheim'],
+ ['Saarbruecken','Nuernberg'],['Frankfurt','Dresden'],['Freiburg','Ulm'],['Stuttgart','Regensburg'],['Konstanz','Muenchen'],
+ ['Augsburg','Leipzig'],['Passau','Erfurt'],['Cottbus','Nuernberg'],['Dresden','Muenchen'],['Chemnitz','Frankfurt'],
+ ['Koblenz','Berlin'],['Osnabrueck','Braunschweig'],['Bremen','Koeln'],['Hamburg','Dortmund'],['Magdeburg','Kassel'],
+ ['Leipzig','Wuerzburg'],['Emden','Saarbruecken'],['Kiel','Berlin'],['Mannheim','Regensburg'],['Dortmund','Muenchen'],
+ ['Rostock','Dresden'],['Hannover','Stuttgart'],['Koblenz','Augsburg'],['Bremen','Berlin'],['Cottbus','Leipzig']
+];
+var POINTS=[0,1,2,4,7,10,15];
+var ROUTES=[], TICKETS=[], ADJ={};
+function buildData(){
+  ROUTE_DEF.forEach(function(d,i){
+    var a=CITIES[d[0]],b=CITIES[d[1]],dist=Math.hypot(a[0]-b[0],a[1]-b[1]);
+    ROUTES.push({id:i,a:d[0],b:d[1],color:d[2],len:Math.max(1,Math.min(6,Math.round(dist/62))),twin:-1});
+  });
+  ROUTES.forEach(function(r){ ROUTES.forEach(function(q){ if(q.id!==r.id&&((q.a===r.a&&q.b===r.b)||(q.a===r.b&&q.b===r.a))) r.twin=q.id; }); });
+  Object.keys(CITIES).forEach(function(c){ ADJ[c]=[]; });
+  ROUTES.forEach(function(r){ ADJ[r.a].push(r.id); ADJ[r.b].push(r.id); });
+  TICKET_DEF.forEach(function(t,i){
+    var sp=Graph.shortest(t[0],t[1],function(r){ return r.len; });
+    TICKETS.push({id:i,a:t[0],b:t[1],pts:Math.max(4,sp.cost)});
+  });
+}
+
+/* =========================================================
+   2) GRAPH-HILFEN
+   ========================================================= */
+var Graph={
+  other:function(r,c){ return r.a===c?r.b:r.a; },
+  /* Dijkstra; costFn(route) liefert Kosten oder Infinity */
+  shortest:function(from,to,costFn){
+    var dist={},prev={},done={},cities=Object.keys(CITIES);
+    cities.forEach(function(c){ dist[c]=Infinity; }); dist[from]=0;
+    for(;;){
+      var u=null,best=Infinity;
+      for(var i=0;i<cities.length;i++){ var c=cities[i]; if(!done[c]&&dist[c]<best){ best=dist[c]; u=c; } }
+      if(u===null||u===to) break;
+      done[u]=1;
+      ADJ[u].forEach(function(rid){
+        var r=ROUTES[rid],w=costFn(r); if(w===Infinity) return;
+        var v=Graph.other(r,u),nd=dist[u]+w;
+        if(nd<dist[v]-1e-9){ dist[v]=nd; prev[v]=rid; }
+      });
+    }
+    if(dist[to]===Infinity) return {cost:Infinity,path:[]};
+    var path=[],c2=to; while(c2!==from){ var rid=prev[c2]; path.push(rid); c2=Graph.other(ROUTES[rid],c2); }
+    return {cost:dist[to],path:path.reverse()};
+  },
+  connected:function(owned,a,b){
+    var seen={},stack=[a]; seen[a]=1;
+    while(stack.length){ var u=stack.pop(); if(u===b) return true;
+      ADJ[u].forEach(function(rid){ if(!owned[rid]) return; var v=Graph.other(ROUTES[rid],u); if(!seen[v]){ seen[v]=1; stack.push(v); } }); }
+    return false;
+  },
+  /* längste kantendisjunkte Strecke (Summe der Längen) */
+  longest:function(rids){
+    if(!rids.length) return 0;
+    var used={},best=0,adj={};
+    rids.forEach(function(id){ var r=ROUTES[id]; (adj[r.a]=adj[r.a]||[]).push(id); (adj[r.b]=adj[r.b]||[]).push(id); });
+    function dfs(c,len){ if(len>best) best=len;
+      (adj[c]||[]).forEach(function(id){ if(used[id]) return; used[id]=1; dfs(Graph.other(ROUTES[id],c),len+ROUTES[id].len); used[id]=0; }); }
+    Object.keys(adj).forEach(function(c){ dfs(c,0); });
+    return best;
+  }
+};
+
+/* =========================================================
+   3) REGELN
+   ========================================================= */
+function shuffle(a){ for(var i=a.length-1;i>0;i--){ var j=Math.floor(Math.random()*(i+1)),t=a[i]; a[i]=a[j]; a[j]=t; } return a; }
+function emptyHand(){ var h={L:0}; COLORS.forEach(function(c){ h[c]=0; }); return h; }
+function handCount(h){ var n=h.L; COLORS.forEach(function(c){ n+=h[c]; }); return n; }
+
+var Rules={
+  newGame:function(players){
+    var deck=[]; COLORS.forEach(function(c){ for(var i=0;i<12;i++) deck.push(c); }); for(var j=0;j<14;j++) deck.push('L');
+    var S={players:players.map(function(p,i){ return {name:p.name,human:!!p.human,level:p.level||'medium',idx:i,cars:45,hand:emptyHand(),tickets:[],score:0,routes:[]}; }),
+      deck:shuffle(deck),discard:[],faceUp:[],tdeck:shuffle(TICKETS.map(function(t){return t.id;})),
+      owner:ROUTES.map(function(){return -1;}),turn:0,phase:'setup',sub:'act',finalLeft:null,trigger:-1,passes:0,log:[],pending:null,result:null,turnNo:0};
+    S.players.forEach(function(p){ for(var k=0;k<4;k++){ var c=Rules.drawCard(S); if(c) p.hand[c]++; } });
+    Rules.refill(S);
+    return S;
+  },
+  drawCard:function(S){
+    if(!S.deck.length){ if(!S.discard.length) return null; S.deck=shuffle(S.discard); S.discard=[]; }
+    return S.deck.pop();
+  },
+  refill:function(S){
+    for(var tries=0;tries<4;tries++){
+      while(S.faceUp.length<5){ var c=Rules.drawCard(S); if(!c) break; S.faceUp.push(c); }
+      var locos=S.faceUp.filter(function(x){return x==='L';}).length;
+      if(locos<3) return;
+      var nonL=S.deck.concat(S.discard).filter(function(x){return x!=='L';}).length;
+      if(nonL<3) return; // sonst Endlosschleife
+      S.discard=S.discard.concat(S.faceUp); S.faceUp=[];
+      Rules.log(S,'Drei Lokomotiven offen – alle 5 Karten werden neu aufgedeckt.','sys');
+    }
+  },
+  canDrawAny:function(S){ return S.deck.length+S.discard.length>0||S.faceUp.length>0; },
+  canDrawSecond:function(S){ return S.deck.length+S.discard.length>0||S.faceUp.some(function(c){return c!=='L';}); },
+  /* Ziehen: liefert {card, endsTurn} oder null */
+  takeFace:function(S,p,i,second){
+    var c=S.faceUp[i]; if(!c) return null;
+    if(c==='L'&&second) return null;
+    S.faceUp.splice(i,1); S.players[p].hand[c]++; Rules.refill(S);
+    return {card:c,endsTurn:c==='L'||second};
+  },
+  takeBlind:function(S,p,second){
+    var c=Rules.drawCard(S); if(!c) return null; S.players[p].hand[c]++;
+    return {card:c,endsTurn:!!second};
+  },
+  twinBlocked:function(S,p,r){
+    if(r.twin<0) return false;
+    var o=S.owner[r.twin]; if(o<0) return false;
+    if(S.players.length<4) return true;
+    return o===p;
+  },
+  /* Bezahl-Möglichkeiten (sortiert: wenigste Loks zuerst) */
+  payOptions:function(hand,r){
+    var out=[],L=hand.L,n=r.len;
+    var cols=r.color==='X'?COLORS:[r.color];
+    cols.forEach(function(c){ var use=Math.min(hand[c],n); if(use>0&&use+L>=n) out.push({color:c,n:use,locos:n-use}); });
+    if(L>=n) out.push({color:r.color==='X'?'L':r.color,n:0,locos:n});
+    out.sort(function(a,b){ return a.locos-b.locos||b.n-a.n; });
+    return out;
+  },
+  claimReason:function(S,p,rid){
+    var r=ROUTES[rid],pl=S.players[p];
+    if(S.owner[rid]>=0) return 'Diese Strecke ist bereits belegt.';
+    if(Rules.twinBlocked(S,p,r)) return S.players.length<4?'Bei 2–3 Spielern ist von einer Doppelstrecke nur ein Gleis nutzbar.':'Du besitzt schon das andere Gleis dieser Doppelstrecke.';
+    if(pl.cars<r.len) return 'Du hast nicht mehr genug Waggons ('+pl.cars+').';
+    if(!Rules.payOptions(pl.hand,r).length) return 'Dir fehlen passende Karten ('+r.len+'× '+CNAME[r.color]+(r.color==='X'?' – beliebige, aber gleiche Farbe':'')+', Loks als Joker).';
+    return '';
+  },
+  canClaim:function(S,p,rid){ return !Rules.claimReason(S,p,rid); },
+  claim:function(S,p,rid,opt){
+    var r=ROUTES[rid],pl=S.players[p],i;
+    if(opt.n>0){ pl.hand[opt.color]-=opt.n; for(i=0;i<opt.n;i++) S.discard.push(opt.color); }
+    pl.hand.L-=opt.locos; for(i=0;i<opt.locos;i++) S.discard.push('L');
+    S.owner[rid]=p; pl.routes.push(rid); pl.cars-=r.len; pl.score+=POINTS[r.len];
+  },
+  drawTickets:function(S){ return S.tdeck.splice(0,3); },
+  keepTickets:function(S,p,offered,kept){
+    var pl=S.players[p];
+    kept.forEach(function(t){ pl.tickets.push(t); });
+    offered.forEach(function(t){ if(kept.indexOf(t)<0) S.tdeck.push(t); });
+  },
+  ownedMap:function(S,p){ var o={}; S.players[p].routes.forEach(function(id){ o[id]=1; }); return o; },
+  ticketDone:function(S,p,tid){ var t=TICKETS[tid]; return Graph.connected(Rules.ownedMap(S,p),t.a,t.b); },
+  totalCards:function(S){ var n=S.deck.length+S.discard.length+S.faceUp.length; S.players.forEach(function(p){ n+=handCount(p.hand); }); return n; },
+  log:function(S,t,c){ S.log.unshift({t:t,c:c||''}); if(S.log.length>200) S.log.length=200; },
+  finalScore:function(S){
+    var lens=S.players.map(function(p){ return Graph.longest(p.routes); }), mx=Math.max.apply(null,lens);
+    var res=S.players.map(function(p,i){
+      var plus=0,minus=0,done=[],fail=[];
+      p.tickets.forEach(function(t){ if(Rules.ticketDone(S,i,t)){ plus+=TICKETS[t].pts; done.push(t); } else { minus+=TICKETS[t].pts; fail.push(t); } });
+      var bonus=(mx>0&&lens[i]===mx)?10:0;
+      return {i:i,routes:p.score,plus:plus,minus:minus,longest:lens[i],bonus:bonus,total:p.score+plus-minus+bonus,done:done,fail:fail};
+    });
+    return res;
+  }
+};
+
+/* =========================================================
+   4) KI
+   ========================================================= */
+var HC={tk:0.6,ratio:1.0,minT:20,hold:1,scar:8};
+var AI={
+  costFn:function(S,p,planned){
+    return function(r){
+      if(S.owner[r.id]===p) return 0;
+      if(S.owner[r.id]>=0||Rules.twinBlocked(S,p,r)) return Infinity;
+      if(planned&&planned[r.id]) return 0;
+      return r.len;
+    };
+  },
+  /* Plan: benötigte Strecken für offene Ziele */
+  plan:function(S,p,level){
+    var pl=S.players[p], owned=Rules.ownedMap(S,p), planned={}, routes=[], impossible=[], open=[];
+    var tix=pl.tickets.filter(function(t){ var T=TICKETS[t]; return !Graph.connected(owned,T.a,T.b); });
+    if(level==='hard') tix.sort(function(a,b){ return TICKETS[b].pts-TICKETS[a].pts; });
+    var budget=pl.cars;
+    tix.forEach(function(t){
+      var T=TICKETS[t], sp=Graph.shortest(T.a,T.b,AI.costFn(S,p,level==='hard'?planned:null));
+      if(sp.cost===Infinity||(level==='hard'&&sp.cost>budget)){ impossible.push(t); return; }
+      budget-=sp.cost; open.push(t);
+      sp.path.forEach(function(rid){ if(S.owner[rid]<0&&!planned[rid]){ planned[rid]=1; routes.push(rid); } });
+    });
+    return {routes:routes,open:open,impossible:impossible,cost:pl.cars-budget};
+  },
+  need:function(S,p,routes){
+    var need={X:0}; COLORS.forEach(function(c){ need[c]=0; });
+    routes.forEach(function(rid){ var r=ROUTES[rid]; need[r.color]+=r.len; });
+    return need;
+  },
+  bestPay:function(S,p,rid,need){
+    var opts=Rules.payOptions(S.players[p].hand,ROUTES[rid]); if(!opts.length) return null;
+    if(!need) return opts[0];
+    var h=S.players[p].hand;
+    opts.sort(function(a,b){ var sa=a.color==='L'?-99:(h[a.color]-need[a.color]), sb=b.color==='L'?-99:(h[b.color]-need[b.color]);
+      return a.locos-b.locos||sb-sa; });
+    return opts[0];
+  },
+  /* Engpass: kein freies Zwillingsgleis */
+  scarce:function(S,r){ return r.twin<0||S.owner[r.twin]>=0||S.players.length<4; },
+  endgameNear:function(S,p){
+    var min=Math.min.apply(null,S.players.map(function(q){return q.cars;}));
+    return S.finalLeft!==null||min<=7;
+  },
+  /* Entscheidung: {type:'build',rid,opt} | {type:'draw'} | {type:'tickets'} | {type:'pass'} */
+  decide:function(S,p){
+    var pl=S.players[p], lv=pl.level, claimable=ROUTES.filter(function(r){ return Rules.canClaim(S,p,r.id); });
+    if(lv==='easy'){
+      if(claimable.length&&(Math.random()<0.45||!Rules.canDrawAny(S))){ var r=claimable[Math.floor(Math.random()*claimable.length)]; return {type:'build',rid:r.id,opt:Rules.payOptions(pl.hand,r)[0]}; }
+      if(Rules.canDrawAny(S)) return {type:'draw'};
+      return claimable.length?{type:'build',rid:claimable[0].id,opt:Rules.payOptions(pl.hand,claimable[0])[0]}:{type:'pass'};
+    }
+    var P=AI.plan(S,p,lv), need=AI.need(S,p,P.routes), near=lv==='hard'&&AI.endgameNear(S,p);
+    var cand=P.routes.filter(function(rid){ return Rules.canClaim(S,p,rid); });
+    if(cand.length){
+      cand.sort(function(a,b){ var ra=ROUTES[a],rb=ROUTES[b];
+        var sa=ra.len*2+(lv==='hard'&&AI.scarce(S,ra)?HC.scar:0)+(ra.color!=='X'?1:0), sb=rb.len*2+(lv==='hard'&&AI.scarce(S,rb)?HC.scar:0)+(rb.color!=='X'?1:0);
+        return sb-sa; });
+      var pick=cand[0], opt=AI.bestPay(S,p,pick,need);
+      // Schwer: Lok-Verschwendung vermeiden, wenn noch Zeit ist
+      if(!(HC.hold&&lv==='hard'&&!near&&opt.locos>=2&&cand.length===1&&Rules.canDrawAny(S)&&handCount(pl.hand)<10)) return {type:'build',rid:pick,opt:opt};
+    }
+    if(!P.routes.length){
+      var minT=lv==='hard'?HC.minT:12;
+      if(pl.cars>=minT&&S.tdeck.length&&!(lv==='hard'&&AI.endgameNear(S,p))) return {type:'tickets'};
+      if(claimable.length){
+        claimable.sort(function(a,b){ return b.len-a.len; });
+        var big=claimable.filter(function(r){ return r.len>=Math.min(4,pl.cars); });
+        if(big.length||near||!Rules.canDrawAny(S)||handCount(pl.hand)>=12){ var rr=(big[0]||claimable[0]); return {type:'build',rid:rr.id,opt:AI.bestPay(S,p,rr.id,null)}; }
+      }
+    } else if(near&&claimable.length){
+      // Spielende naht: lieber Punkte sichern als Karten horten
+      var useful=claimable.slice().sort(function(a,b){ return b.len-a.len; })[0];
+      if(useful.len>=3||!Rules.canDrawAny(S)) return {type:'build',rid:useful.id,opt:AI.bestPay(S,p,useful.id,need)};
+    }
+    if(Rules.canDrawAny(S)) return {type:'draw',need:need};
+    if(claimable.length) return {type:'build',rid:claimable[0].id,opt:Rules.payOptions(pl.hand,claimable[0])[0]};
+    if(S.tdeck.length&&pl.cars>=6) return {type:'tickets'};
+    return {type:'pass'};
+  },
+  /* Welche Karte ziehen: Index offene Karte oder -1 (verdeckt) */
+  pickCard:function(S,p,need,second){
+    var pl=S.players[p], lv=pl.level;
+    if(lv==='easy'||!need){ if(S.faceUp.length&&Math.random()<0.5){ var ok=S.faceUp.map(function(c,i){return i;}).filter(function(i){return !(second&&S.faceUp[i]==='L');}); if(ok.length) return ok[Math.floor(Math.random()*ok.length)]; } return (S.deck.length+S.discard.length)?-1:AI.anyFace(S,second); }
+    var h=pl.hand, best=-1, bv=0;
+    // Bedarf je Farbe; Grau wird der stärksten Farbe zugerechnet
+    var deficit={}; COLORS.forEach(function(c){ deficit[c]=need[c]-h[c]; });
+    var top=COLORS.slice().sort(function(a,b){ return h[b]-h[a]; })[0];
+    deficit[top]+=need.X;
+    S.faceUp.forEach(function(c,i){
+      if(c==='L') return;
+      if(deficit[c]>bv){ bv=deficit[c]; best=i; }
+    });
+    var totalDef=0; COLORS.forEach(function(c){ if(deficit[c]>0) totalDef+=deficit[c]; });
+    var loco=S.faceUp.indexOf('L');
+    if(!second&&loco>=0&&(lv==='hard'?totalDef>=4&&bv<=1:best<0&&totalDef>=3)) return loco;
+    if(best>=0) return best;
+    if(S.deck.length+S.discard.length) return -1;
+    return AI.anyFace(S,second);
+  },
+  anyFace:function(S,second){ for(var i=0;i<S.faceUp.length;i++) if(!(second&&S.faceUp[i]==='L')) return i; return -2; },
+  /* Zielkarten auswählen */
+  chooseTickets:function(S,p,offered,min){
+    var pl=S.players[p], lv=pl.level;
+    if(lv==='easy') return offered.slice(0,min);
+    var owned=pl.tickets.slice(), planned={};
+    AI.plan(S,p,'hard').routes.forEach(function(r){ planned[r]=1; });
+    var scored=offered.map(function(t){ var T=TICKETS[t], sp=Graph.shortest(T.a,T.b,AI.costFn(S,p,lv==='hard'?planned:null));
+      return {t:t,cost:sp.cost,pts:T.pts,ratio:sp.cost===Infinity?-1:T.pts/Math.max(1,sp.cost)}; });
+    scored.sort(function(a,b){ return b.ratio-a.ratio; });
+    var kept=[], budget=pl.cars-AI.plan(S,p,lv).cost;
+    scored.forEach(function(s){
+      if(s.cost===Infinity) return;
+      var ok= lv==='hard' ? (s.cost<=budget*HC.tk&&(s.ratio>=HC.ratio||kept.length<min)) : (s.cost<=budget*0.5);
+      if(ok||kept.length<min){ if(s.cost===Infinity&&kept.length>=min) return; kept.push(s.t); budget-=s.cost; }
+    });
+    scored.forEach(function(s){ if(kept.length<min&&kept.indexOf(s.t)<0) kept.push(s.t); });
+    return kept;
+  }
+};
+
+/* =========================================================
+   5) ZUGABLAUF (für Bots und Mensch gemeinsam)
+   ========================================================= */
+var Engine={
+  cityName:function(c){ return CITIES[c][2]; },
+  rname:function(rid){ var r=ROUTES[rid]; return Engine.cityName(r.a)+' – '+Engine.cityName(r.b); },
+  build:function(S,p,rid,opt){
+    var r=ROUTES[rid]; Rules.claim(S,p,rid,opt);
+    Rules.log(S,S.players[p].name+' baut '+Engine.rname(rid)+' ('+r.len+' Waggons, +'+POINTS[r.len]+' Punkte)'+(opt.locos?' mit '+opt.locos+' Lok'+(opt.locos>1?'s':''):'')+'.',S.players[p].human?'me':'');
+  },
+  /* kompletter Bot-Zug, synchron */
+  botTurn:function(S,p){
+    var d=AI.decide(S,p), pl=S.players[p];
+    if(d.type==='build'&&d.opt&&Rules.canClaim(S,p,d.rid)){ Engine.build(S,p,d.rid,d.opt); S.passes=0; return d; }
+    if(d.type==='tickets'&&S.tdeck.length){
+      var off=Rules.drawTickets(S), keep=AI.chooseTickets(S,p,off,1);
+      Rules.keepTickets(S,p,off,keep); S.passes=0;
+      Rules.log(S,pl.name+' zieht Zielkarten und behält '+keep.length+'.');
+      return d;
+    }
+    if(Rules.canDrawAny(S)){
+      var got=[], second=false;
+      for(var k=0;k<2;k++){
+        var i=AI.pickCard(S,p,d.need,second), res=null;
+        if(i>=0) res=Rules.takeFace(S,p,i,second);
+        if(!res&&i!==-2) res=Rules.takeBlind(S,p,second);
+        if(!res){ var j=AI.anyFace(S,second); if(j>=0) res=Rules.takeFace(S,p,j,second); }
+        if(!res) break;
+        got.push(i>=0?CNAME[res.card]+' (offen)':'verdeckt');
+        if(res.endsTurn) break;
+        second=true; if(!Rules.canDrawSecond(S)) break;
+      }
+      if(got.length){ S.passes=0; Rules.log(S,pl.name+' zieht '+got.join(' und ')+'.'); return {type:'draw'}; }
+    }
+    S.passes++; Rules.log(S,pl.name+' kann nichts tun und passt.');
+    return {type:'pass'};
+  },
+  /* nach jedem Zug; liefert true bei Spielende */
+  endTurn:function(S){
+    var p=S.turn, pl=S.players[p], P=S.players.length;
+    S.turnNo++;
+    if(S.finalLeft!==null){ S.finalLeft--; }
+    else if(pl.cars<=2){ S.finalLeft=P; S.trigger=p; Rules.log(S,pl.name+' hat nur noch '+pl.cars+' Waggons – jeder hat noch genau einen Zug!','warn'); }
+    if(S.finalLeft===0||S.passes>=P*2){ S.phase='over'; S.result=Rules.finalScore(S); return true; }
+    S.turn=(p+1)%P; S.sub='act';
+    return false;
+  }
+};
+buildData();
+
+
+/* =========================================================
+   6) DARSTELLUNG & STEUERUNG
+   ========================================================= */
+var PCOL=['#e4572e','#3a86ff','#2a9d8f','#9b5de5','#222222'];
+var S=null, GEN=0, ABORT={};
+var UI={resolve:null,busy:true,speed:500};
+var SAVE='ttr-de-save-v1';
+function $(id){ return document.getElementById(id); }
+function esc(s){ return String(s).replace(/[&<>"]/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c];}); }
+function store(v){ try{ if(v===null) localStorage.removeItem(SAVE); else localStorage.setItem(SAVE,JSON.stringify(v)); }catch(e){} }
+function loadSave(){ try{ var s=JSON.parse(localStorage.getItem(SAVE)); return s&&s.players?s:null; }catch(e){ return null; } }
+function sleep(ms){ var g=GEN; return new Promise(function(r){ setTimeout(r,ms); }).then(function(){ if(g!==GEN) throw ABORT; }); }
+function toast(m){ var t=document.createElement('div'); t.className='toast'; t.textContent=m; document.body.appendChild(t); setTimeout(function(){ t.remove(); },2600); }
+function isDark(c){ return c==='K'||c==='B'||c==='P'||c==='R'||c==='G'; }
+function cardBox(c,n,extra){ return '<'+(extra?'button type="button" '+extra:'div')+' class="cc'+(isDark(c)?' dark':'')+'" style="background:'+CHEX[c]+'">'+(n!==undefined?'<b>'+n+'</b>':'')+CNAME[c]+'</'+(extra?'button':'div')+'>'; }
+
+/* ---------- Karte (SVG) ---------- */
+function drawMap(){
+  var svg=$('map'), h='<rect x="0" y="0" width="1100" height="1320" fill="#eef3ea"/>';
+  h+='<g id="routes"></g><g id="cities">';
+  Object.keys(CITIES).forEach(function(k){ var c=CITIES[k];
+    h+='<circle cx="'+c[0]+'" cy="'+c[1]+'" r="13" fill="#fff" stroke="#333" stroke-width="3"/>';
+    h+='<text x="'+c[0]+'" y="'+(c[1]-19)+'" text-anchor="middle" font-size="22" font-weight="700" fill="#222" stroke="#eef3ea" stroke-width="5" paint-order="stroke">'+esc(c[2])+'</text>'; });
+  svg.innerHTML=h+'</g>';
+}
+function routeSVG(r,cls){
+  var A=CITIES[r.a],B=CITIES[r.b],dx=B[0]-A[0],dy=B[1]-A[1],L=Math.hypot(dx,dy),ux=dx/L,uy=dy/L;
+  var off=r.twin>=0?(r.id<r.twin?-9:9):0, ox=-uy*off, oy=ux*off, pad=17, usable=L-2*pad, gap=4;
+  var seg=(usable-gap*(r.len-1))/r.len, ang=Math.atan2(dy,dx)*180/Math.PI, o=S.owner[r.id];
+  var h='<g class="route '+cls+'" data-r="'+r.id+'">';
+  h+='<line class="hit" x1="'+(A[0]+ox)+'" y1="'+(A[1]+oy)+'" x2="'+(B[0]+ox)+'" y2="'+(B[1]+oy)+'" stroke="transparent" stroke-width="26"/>';
+  for(var i=0;i<r.len;i++){
+    var d=pad+i*(seg+gap)+seg/2, cx=A[0]+ux*d+ox, cy=A[1]+uy*d+oy;
+    var fill=o>=0?PCOL[o]:CHEX[r.color], stroke=o>=0?'#000':(cls.indexOf('can')>=0?'#2b6fd6':'#555');
+    h+='<rect x="'+(cx-seg/2)+'" y="'+(cy-6)+'" width="'+seg+'" height="12" rx="2" fill="'+fill+'" stroke="'+stroke+'" stroke-width="'+(cls.indexOf('can')>=0?3:1.5)+'" transform="rotate('+ang+' '+cx+' '+cy+')"/>';
+  }
+  return h+'</g>';
+}
+function render(){
+  if(!S) return;
+  var me=S.players[0], myTurn=S.phase==='play'&&S.turn===0&&!UI.busy;
+  $('info').textContent=S.phase==='play'?(S.finalLeft!==null?'Letzte Runde! ':'')+'Zug '+(S.turnNo+1):'';
+  var rh=''; ROUTES.forEach(function(r){ rh+=routeSVG(r,(myTurn&&S.sub==='act'&&Rules.canClaim(S,0,r.id))?'can':''); });
+  $('routes').innerHTML=rh;
+  var fh=''; for(var i=0;i<5;i++){ var c=S.faceUp[i];
+    if(!c){ fh+='<div class="cc" style="background:#ddd">leer</div>'; continue; }
+    var ok=myTurn&&!(S.sub==='second'&&c==='L');
+    fh+=cardBox(c,undefined,'data-f="'+i+'"'+(ok?'':' disabled')); }
+  $('face').innerHTML=fh;
+  $('bDeck').textContent='Verdeckt ziehen ('+(S.deck.length+S.discard.length)+')';
+  $('bDeck').disabled=!(myTurn&&S.deck.length+S.discard.length>0);
+  $('bTix').textContent='Zielkarten ziehen ('+S.tdeck.length+')';
+  $('bTix').disabled=!(myTurn&&S.sub==='act'&&S.tdeck.length>0);
+  $('hand').innerHTML=COLORS.concat(['L']).map(function(c){ return me.hand[c]?cardBox(c,me.hand[c]):''; }).join('')||'<span>keine Karten</span>';
+  $('tix').innerHTML=me.tickets.map(function(t){ var T=TICKETS[t], ok=Rules.ticketDone(S,0,t);
+    return '<div class="tk'+(ok?' ok':'')+'"><span>'+(ok?'✓ ':'')+esc(CITIES[T.a][2])+' – '+esc(CITIES[T.b][2])+'</span><span>'+T.pts+'</span></div>'; }).join('')||'<span>keine</span>';
+  $('players').innerHTML=S.players.map(function(p,i){ return '<div class="pl'+(S.turn===i&&S.phase==='play'?' turn':'')+'"><span class="dot" style="background:'+PCOL[i]+'"></span><span>'+esc(p.name)+' · '+p.cars+' Waggons · '+handCount(p.hand)+' Karten · '+p.tickets.length+' Ziele</span><b>'+p.score+'</b></div>'; }).join('');
+  $('log').innerHTML=S.log.slice(0,80).map(function(l){ return '<li class="'+l.c+'">'+esc(l.t)+'</li>'; }).join('');
+  var hint='';
+  if(S.phase==='play'){
+    if(S.turn!==0) hint=S.players[S.turn].name+' ist am Zug …';
+    else if(UI.busy) hint='';
+    else if(S.sub==='second') hint='Ziehe noch eine zweite Karte (keine offene Lok).';
+    else hint='Dein Zug: 2 Karten ziehen, eine Strecke bauen (blau umrandet) oder Zielkarten ziehen.';
+  } else if(S.phase==='setup') hint='Wähle deine Zielkarten.';
+  else if(S.phase==='over') hint='Spiel beendet.';
+  $('hint').textContent=hint;
+}
+
+/* ---------- Ablauf ---------- */
+function startGame(){
+  GEN++; store(null);
+  var n=parseInt($('mBots').value,10)||2, lv=$('mLv').value, names=['Anna','Ben','Clara','David'];
+  var pl=[{name:($('mName').value||'Du').trim().slice(0,14)||'Du',human:true}];
+  for(var i=0;i<n;i++) pl.push({name:names[i],level:lv});
+  S=Rules.newGame(pl); S.speed=parseInt($('mSpeed').value,10);
+  S.turn=Math.floor(Math.random()*S.players.length);
+  showGame(); loop();
+}
+function showGame(){ $('menu').classList.add('hidden'); $('game').classList.remove('hidden'); $('bMenu').classList.remove('hidden'); drawMap(); render(); }
+async function loop(){
+  try{
+    if(S.phase==='setup'){
+      for(var i=1;i<S.players.length;i++) if(!S.players[i].tickets.length){ var o=Rules.drawTickets(S); Rules.keepTickets(S,i,o,AI.chooseTickets(S,i,o,2)); }
+      if(!S.players[0].tickets.length){ var off=S.pending||Rules.drawTickets(S); S.pending=off; store(S);
+        var keep=await chooseTickets(off,2,'Wähle deine Start-Ziele (mindestens 2)'); Rules.keepTickets(S,0,off,keep); S.pending=null; }
+      S.phase='play'; Rules.log(S,'Das Spiel beginnt – '+S.players[S.turn].name+' fängt an.','sys');
+    }
+    while(S.phase==='play'){
+      store(S); render();
+      if(S.turn===0) await humanTurn();
+      else { await sleep(S.speed*0.6); Engine.botTurn(S,S.turn); render(); await sleep(S.speed); }
+      if(Engine.endTurn(S)) break;
+    }
+    store(null); render(); showEnd();
+  }catch(e){ if(e!==ABORT) console.error(e); }
+}
+function humanTurn(){
+  var g=GEN;
+  if(S.pending){ var off=S.pending; UI.busy=true;
+    return chooseTickets(off,1,'Neue Zielkarten (mindestens 1 behalten)').then(function(k){ Rules.keepTickets(S,0,off,k); S.pending=null; Rules.log(S,'Du behältst '+k.length+' Zielkarte'+(k.length>1?'n':'')+'.','me'); }); }
+  if(!Rules.canDrawAny(S)&&!S.tdeck.length&&!ROUTES.some(function(r){return Rules.canClaim(S,0,r.id);})){
+    S.passes++; Rules.log(S,'Du kannst nichts tun und passt.','me'); return Promise.resolve(); }
+  return new Promise(function(res){ UI.resolve=function(){ UI.resolve=null; UI.busy=true; res(); }; UI.busy=false; render(); })
+    .then(function(){ if(g!==GEN) throw ABORT; S.passes=0; });
+}
+function endHuman(){ if(UI.resolve) UI.resolve(); }
+
+/* ---------- Eingaben ---------- */
+function canAct(){ return S&&S.phase==='play'&&S.turn===0&&!UI.busy; }
+function onFace(i){
+  if(!canAct()) return;
+  var second=S.sub==='second', c=S.faceUp[i];
+  if(c==='L'&&second){ toast('Eine offene Lok darf nicht als zweite Karte genommen werden.'); return; }
+  var r=Rules.takeFace(S,0,i,second); if(!r) return;
+  Rules.log(S,'Du nimmst '+CNAME[r.card]+' (offen)'+(r.card==='L'&&!second?' – zählt als 2 Karten.':'.'),'me');
+  afterDraw(r);
+}
+function onDeck(){
+  if(!canAct()) return;
+  var r=Rules.takeBlind(S,0,S.sub==='second'); if(!r) return;
+  Rules.log(S,'Du ziehst verdeckt: '+CNAME[r.card]+'.','me');
+  afterDraw(r);
+}
+function afterDraw(r){
+  if(r.endsTurn||!Rules.canDrawSecond(S)){ render(); endHuman(); return; }
+  S.sub='second'; store(S); render();
+}
+function onRoute(rid){
+  if(!canAct()) return;
+  if(S.sub!=='act'){ toast('Du hast schon eine Karte gezogen – ziehe noch eine zweite.'); return; }
+  var why=Rules.claimReason(S,0,rid); if(why){ toast(why); return; }
+  var r=ROUTES[rid], opts=Rules.payOptions(S.players[0].hand,r);
+  if(opts.length===1){ Engine.build(S,0,rid,opts[0]); render(); endHuman(); return; }
+  var h='<h2>'+esc(Engine.rname(rid))+' bauen</h2><p>'+r.len+' Waggons · '+CNAME[r.color]+' · +'+POINTS[r.len]+' Punkte. Womit bezahlst du?</p>';
+  opts.forEach(function(o,i){ h+='<button type="button" class="opt" style="width:100%" data-pay="'+i+'">'+(o.n?o.n+'× '+CNAME[o.color]:'')+(o.n&&o.locos?' + ':'')+(o.locos?o.locos+'× Lok':'')+'</button>'; });
+  h+='<div class="actions"><button type="button" data-cancel>Abbrechen</button></div>';
+  modal(h);
+  $('modal').onclick=function(e){
+    var b=e.target.closest('button'); if(!b) return;
+    if(b.hasAttribute('data-cancel')){ hide(); return; }
+    var i=parseInt(b.getAttribute('data-pay'),10); hide();
+    if(canAct()&&Rules.canClaim(S,0,rid)){ Engine.build(S,0,rid,opts[i]); render(); endHuman(); }
+  };
+}
+function onTickets(){
+  if(!canAct()||S.sub!=='act'||!S.tdeck.length) return;
+  S.pending=Rules.drawTickets(S); store(S); endHumanTickets();
+}
+function endHumanTickets(){
+  UI.busy=true; render();
+  var off=S.pending;
+  chooseTickets(off,1,'Neue Zielkarten (mindestens 1 behalten)').then(function(k){
+    Rules.keepTickets(S,0,off,k); S.pending=null; Rules.log(S,'Du behältst '+k.length+' Zielkarte'+(k.length>1?'n':'')+'.','me'); endHuman();
+  });
+}
+function chooseTickets(off,min,title){
+  var g=GEN;
+  return new Promise(function(res){
+    var h='<h2>'+esc(title)+'</h2>';
+    off.forEach(function(t){ var T=TICKETS[t]; h+='<label class="opt"><input type="checkbox" value="'+t+'" checked><span>'+esc(CITIES[T.a][2])+' – '+esc(CITIES[T.b][2])+' · <b>'+T.pts+' Punkte</b></span></label>'; });
+    h+='<p style="font-size:.85rem;color:#555">Erfüllte Ziele bringen die Punkte, unerfüllte werden am Ende abgezogen.</p><div class="actions"><button type="button" class="pri" id="tOk">Behalten</button></div>';
+    modal(h);
+    $('modal').onclick=null;
+    $('tOk').addEventListener('click',function(){
+      var k=[].slice.call(document.querySelectorAll('#modal input:checked')).map(function(x){ return parseInt(x.value,10); });
+      if(k.length<min){ toast('Behalte mindestens '+min+'.'); return; }
+      hide(); if(g===GEN) res(k);
+    });
+  });
+}
+function modal(h){ $('modal').innerHTML=h; $('overlay').classList.remove('hidden'); }
+function hide(){ $('overlay').classList.add('hidden'); $('modal').onclick=null; }
+function showEnd(){
+  var res=S.result.slice().sort(function(a,b){ return b.total-a.total; });
+  var h='<h2>'+(res[0].i===0?'Du hast gewonnen!':esc(S.players[res[0].i].name)+' gewinnt!')+'</h2><div style="overflow-x:auto"><table><tr><th>Spieler</th><th>Strecken</th><th>Ziele +</th><th>Ziele −</th><th>Längste</th><th>Gesamt</th></tr>';
+  res.forEach(function(r){ h+='<tr><td>'+esc(S.players[r.i].name)+'</td><td>'+r.routes+'</td><td>+'+r.plus+' ('+r.done.length+')</td><td>−'+r.minus+' ('+r.fail.length+')</td><td>'+r.longest+(r.bonus?' (+10)':'')+'</td><td><b>'+r.total+'</b></td></tr>'; });
+  h+='</table></div><div class="actions"><button type="button" id="eMap">Karte ansehen</button><button type="button" class="pri" id="eNew">Neues Spiel</button></div>';
+  modal(h);
+  $('eMap').addEventListener('click',hide);
+  $('eNew').addEventListener('click',function(){ hide(); toMenu(); });
+}
+function toMenu(){ GEN++; S=null; UI.resolve=null; $('game').classList.add('hidden'); $('menu').classList.remove('hidden'); $('bMenu').classList.add('hidden'); $('info').textContent=''; $('bResume').classList.toggle('hidden',!loadSave()); hide(); }
+function showRules(){
+  modal('<h2>Kurzregeln</h2><ul style="line-height:1.5;padding-left:1.1rem"><li>Pro Zug genau eine Aktion: <b>2 Wagenkarten ziehen</b>, <b>eine Strecke bauen</b> oder <b>3 Zielkarten ziehen</b> (mind. 1 behalten).</li><li>Eine offene <b>Lok</b> zählt als 2 Karten und darf nur als erste Karte genommen werden. Liegen 3 Loks offen, werden alle 5 Karten neu aufgedeckt.</li><li>Strecke bauen: so viele Karten der Streckenfarbe wie Felder; <b>graue</b> Strecken mit einer beliebigen, aber einheitlichen Farbe. Loks sind Joker.</li><li>Doppelstrecken: bei 2–3 Spielern ist nur ein Gleis nutzbar; niemand darf beide Gleise besitzen.</li><li>Punkte: Länge 1/2/3/4/5/6 = 1/2/4/7/10/15.</li><li>Ziele: verbunden = Pluspunkte, sonst Abzug. Längste zusammenhängende Strecke: +10.</li><li>Hat jemand ≤ 2 Waggons, hat jeder noch genau einen Zug.</li></ul><div class="actions"><button type="button" class="pri" onclick="hide()">OK</button></div>');
+}
+$('map').addEventListener('click',function(e){ var g=e.target.closest('.route'); if(g) onRoute(parseInt(g.getAttribute('data-r'),10)); });
+$('face').addEventListener('click',function(e){ var b=e.target.closest('[data-f]'); if(b&&!b.disabled) onFace(parseInt(b.getAttribute('data-f'),10)); });
+$('bDeck').addEventListener('click',onDeck);
+$('bTix').addEventListener('click',onTickets);
+$('bStart').addEventListener('click',startGame);
+$('bResume').addEventListener('click',function(){ var s=loadSave(); if(!s) return; GEN++; S=s; UI.busy=true; showGame(); Rules.log(S,'Spielstand geladen.','sys');
+  loop(); });
+$('bRules').addEventListener('click',showRules);
+$('bMenu').addEventListener('click',function(){ if(confirm('Zurück zum Menü? Der Spielstand bleibt gespeichert.')){ store(S&&S.phase!=='over'?S:null); toMenu(); } });
+$('bResume').classList.toggle('hidden',!loadSave());
+</script>
+</body>
+</html>
